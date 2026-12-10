@@ -1,17 +1,13 @@
 /*
- * 霓虹跃迁 · 核心逻辑
+ * 霓虹跃迁 · 核心逻辑 v2
  * ---------------------------------------------------------------
- * 纯逻辑，不依赖任何平台 API：
- *   - 浏览器：<script src="core/game-core.js"> → window.GameCore
- *   - 微信小程序：const Core = require('../../core/game-core')
- *   - Node（自测）：require('./game-core')
+ * v2 新增：
+ *   - 可变跳跃高度：按下起跳，松手切短（点一下小跳，按住大跳）
+ *   - 障碍分档：低 / 中 / 高 / 宽 / 上下浮动
+ *   - 能量晶体 + 护盾（每 10 颗晶体获得一次护盾）
+ *   - 无尽模式（速度随距离提升）
  *
- * 设计要点（防护网相关）：
- *   1. 固定步长 1/60s 的确定性模拟：同样的种子 + 同样的输入，
- *      必然得到同样的结果，这是“回放校验”成立的前提。
- *   2. 关卡障碍由种子化 RNG（mulberry32）生成，不依赖 Math.random。
- *   3. 每局记录输入时间线（第几步按了一下），结算时整局重放比对。
- *   4. 存档用 FNV-1a + 盐 做签名，改一个数字就验签失败。
+ * 仍然是纯逻辑、固定步长、种子化、可回放校验。
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) {
@@ -24,22 +20,23 @@
 
   /* ============================ 常量 ============================ */
 
-  var WORLD_W = 375;          // 逻辑宽度，渲染时按屏幕宽度等比缩放
-  var GROUND_MARGIN = 127;    // 地面距屏幕底部的逻辑高度
-  var DT = 1 / 60;            // 固定步长（秒）
-  var GRAVITY = 1800;         // 重力（逻辑像素/秒²）
-  var JUMP_V = 620;           // 起跳初速度
-  var PLAYER_R = 13;          // 小球半径
-  var PLAYER_X = 64;          // 小球固定横坐标
-  var OB_W = 26;              // 障碍宽度
-  var BUFFER_TIME = 0.13;     // 跳跃缓冲（落地瞬间自动起跳）
-  var INVULN_TIME = 1.15;     // 受击无敌时间
-  var METER = 20;             // 20 逻辑像素 = 1 米
-  var MAX_INPUTS = 2000;      // 一局最多记录多少次输入
-  var MAX_STEPS = 60 * 600;   // 一局最多 10 分钟，防止异常死循环
+  var WORLD_W = 375;
+  var GROUND_MARGIN = 127;
+  var DT = 1 / 60;
+  var GRAVITY = 1800;
+  var JUMP_V = 640;          // 满蓄力起跳速度
+  var JUMP_CUT = 400;        // 提前松手时保留的上升速度
+  var BUFFER_TIME = 0.12;
+  var INVULN_TIME = 1.15;
+  var PLAYER_R = 13;
+  var PLAYER_X = 64;
+  var METER = 20;
+  var MAX_INPUTS = 4000;
+  var MAX_STEPS = 60 * 600;
+  var SHIELD_EVERY = 10;     // 每收集 10 颗晶体获得护盾
 
-  var SAVE_SCHEMA = 1;
-  var SAVE_SALT = "neon-leap::save::v1::2026";
+  var SAVE_SCHEMA = 2;
+  var SAVE_SALT = "neon-leap::save::v2::2026";
   var LEVEL_COUNT = 12;
 
   var LEVEL_NAMES = [
@@ -48,9 +45,18 @@
     "超频", "临界", "星火", "终点线"
   ];
 
+  var ENDLESS_LEVEL = {
+    index: -1,
+    n: 0,
+    name: "无尽",
+    target: Infinity,
+    speed: 200,
+    gap: 1.25,
+    tier: 1
+  };
+
   /* ============================ 工具 ============================ */
 
-  // mulberry32：小而稳的种子随机数，同一 seed 必然同一序列
   function mulberry32(seed) {
     var a = seed >>> 0;
     return function () {
@@ -61,7 +67,6 @@
     };
   }
 
-  // FNV-1a 32 位，用于存档签名（不是加密，是防手改）
   function fnv1a(str) {
     var h = 0x811c9dc5;
     for (var i = 0; i < str.length; i++) {
@@ -84,13 +89,11 @@
         index: i,
         n: i + 1,
         name: LEVEL_NAMES[i],
-        // 目标米数：50 米起，每关 +15 米
         target: 50 + i * 15,
-        // 速度：205 起，每关 +11
         speed: 205 + i * 11,
-        // 障碍间隔（秒）：1.25 起，每关 -0.02，最低 1.03
-        // 注意：间隔时间缓慢收紧，难度主要靠速度提升，避免高关卡变成“不可能”
-        gap: 1.25 - i * 0.02
+        gap: 1.25 - i * 0.02,
+        // 1: 只出普通障碍；2: 更容易出高/宽障碍；3: 加入浮动障碍
+        tier: i < 4 ? 1 : (i < 8 ? 2 : 3)
       });
     }
     return out;
@@ -103,57 +106,150 @@
   /* ============================ 一局 ============================ */
 
   function computeGap(s) {
-    // 基础间隔随关卡收紧，再叠加 ±12% 的抖动
-    return s.level.speed * s.level.gap * (0.88 + s.rng() * 0.24);
+    var base = s.endless
+      ? Math.max(1.02, 1.25 - (s.worldX / 1200) * 0.03)
+      : s.level.gap;
+    return s.speed * base * (0.9 + s.rng() * 0.2);
   }
 
-  function createSession(levelIndex, seed, groundY) {
+  function createSession(levelIndex, seed, groundY, mode) {
+    var endless = mode === "endless";
     var g = typeof groundY === "number" ? groundY : 540;
-    var lv = levelAt(levelIndex);
+    var lv = endless ? ENDLESS_LEVEL : levelAt(levelIndex);
+
     var s = {
-      levelIndex: lv.index,
+      mode: endless ? "endless" : "level",
+      endless: endless,
+      levelIndex: endless ? -1 : lv.index,
       level: lv,
       seed: (seed >>> 0) || 1,
       groundY: g,
       rng: mulberry32(seed),
       steps: 0,
       worldX: 0,
-      targetX: lv.target * METER,
+      targetX: endless ? Infinity : lv.target * METER,
       speed: lv.speed,
       playerY: g - PLAYER_R,
       vy: 0,
       onGround: true,
+      jumping: false,
       buffer: 0,
       invuln: 0.7,
       obstacles: [],
+      crystals: [],
       spawnAcc: 0,
-      nextGap: 0,
+      nextGap: 250,
       hearts: 3,
       combo: 0,
       bestCombo: 0,
       perfect: 0,
+      crystalCount: 0,
+      shield: false,
       score: 0,
       over: false,
       win: false,
       inputs: [],
       events: []
     };
-    // 开局先跑一小段空路，别一上来就撞
-    s.nextGap = 250;
-    s.spawnAcc = 0;
     return s;
   }
 
-  // 玩家按下：只记录“第几步按的”，并给一个缓冲
+  /* ---------------- 输入 ---------------- */
+
   function press(s) {
     if (!s || s.over) return false;
     if (s.inputs.length >= MAX_INPUTS) return false;
-    s.inputs.push({ step: s.steps });
-    s.buffer = BUFFER_TIME;
+    s.inputs.push({ step: s.steps, a: "down" });
+    if (s.onGround) {
+      startJump(s);
+    } else {
+      s.buffer = BUFFER_TIME;
+    }
     return true;
   }
 
-  // 推进一个固定步长；返回本步产生的事件（供音效/粒子用）
+  function release(s) {
+    if (!s || s.over) return false;
+    if (s.inputs.length >= MAX_INPUTS) return false;
+    s.inputs.push({ step: s.steps, a: "up" });
+    // 松手时把上升速度砍半：点一下是小跳，按住是大跳
+    if (s.jumping) s.vy *= 0.5;
+    s.jumping = false;
+    return true;
+  }
+
+  function startJump(s) {
+    s.vy = -JUMP_V;
+    s.onGround = false;
+    s.jumping = true;
+    s.buffer = 0;
+    s.events.push({ type: "jump", x: PLAYER_X, y: s.playerY, power: 1 });
+  }
+
+  /* ---------------- 生成 ---------------- */
+
+  function spawnObstacle(s) {
+    var tier = s.endless
+      ? Math.min(3, 1 + Math.floor(s.worldX / 1500))
+      : s.level.tier;
+    var kind = "block";
+    if (tier >= 3 && s.rng() < 0.34) kind = "mover";
+
+    var w = 26;
+    var h;
+    var y;
+    var heightTag = "mid";
+
+    if (kind === "block") {
+      var hr = s.rng();
+      if (hr < 0.36) {
+        h = 28 + s.rng() * 8;         // 低：轻点就能过
+        heightTag = "low";
+      } else if (hr < 0.72) {
+        h = 46 + s.rng() * 12;        // 中：要跳一下
+        heightTag = "mid";
+      } else {
+        h = 64 + s.rng() * 12;        // 高：必须按住
+        heightTag = "high";
+      }
+      if (s.rng() < 0.18) w = 42;
+      y = s.groundY - h;
+    } else {
+      h = 34;
+      heightTag = "mover";
+      y = s.groundY - 40;
+    }
+
+    var ob = {
+      kind: kind,
+      tag: heightTag,
+      x: WORLD_W + 30,
+      w: w,
+      h: h,
+      y: y,
+      baseY: y,
+      passed: false,
+      dead: false,
+      clearMax: -999,
+      phase: s.rng() * Math.PI * 2
+    };
+    s.obstacles.push(ob);
+
+    // 普通障碍上方摆一串弧形晶体，鼓励跳得高一点
+    if (kind === "block" && s.rng() < 0.55) {
+      for (var i = 0; i < 5; i++) {
+        s.crystals.push({
+          x: ob.x - 6 + i * 13,
+          y: s.groundY - (72 + Math.sin((i / 4) * Math.PI) * 32),
+          r: 6,
+          taken: false
+        });
+      }
+    }
+  }
+
+  /* ---------------- 一步模拟 ---------------- */
+
   function step(s) {
     if (!s || s.over) return [];
     var events = s.events;
@@ -161,15 +257,10 @@
 
     if (s.buffer > 0) s.buffer -= DT;
 
-    // 起跳判定：有缓冲且在地面
-    if (s.buffer > 0 && s.onGround) {
-      s.vy = -JUMP_V;
-      s.onGround = false;
-      s.buffer = 0;
-      events.push({ type: "jump", x: PLAYER_X, y: s.playerY });
-    }
+    // 缓冲起跳
+    if (s.buffer > 0 && s.onGround) startJump(s);
 
-    // 重力积分
+    // 重力
     s.vy += GRAVITY * DT;
     s.playerY += s.vy * DT;
 
@@ -179,44 +270,57 @@
       s.vy = 0;
       if (!s.onGround) events.push({ type: "land", x: PLAYER_X, y: floorY });
       s.onGround = true;
+      s.jumping = false;
     } else {
       s.onGround = false;
     }
 
-    // 前进
-    s.worldX += s.speed * DT;
-    s.score = Math.floor(s.worldX / METER) + s.perfect * 3;
+    // 无尽模式：越跑越快
+    if (s.endless) {
+      s.speed = 200 + Math.min(190, Math.floor(s.worldX / 500) * 10);
+    }
 
-    // 生成障碍
+    s.worldX += s.speed * DT;
+    s.score = Math.floor(s.worldX / METER) + s.perfect * 3 + s.crystalCount * 2;
+
+    // 生成
     s.spawnAcc += s.speed * DT;
     var guard = 0;
     while (s.spawnAcc >= s.nextGap && guard++ < 4) {
       s.spawnAcc -= s.nextGap;
-      var h = 42 + s.rng() * 22;
-      s.obstacles.push({
-        x: WORLD_W + 30,
-        w: OB_W,
-        h: h,
-        y: s.groundY - h,
-        passed: false,
-        dead: false,
-        clearMax: -999
-      });
+      spawnObstacle(s);
       s.nextGap = computeGap(s);
     }
 
-    // 移动 / 碰撞 / 计分
-    for (var i = 0; i < s.obstacles.length; i++) {
-      var ob = s.obstacles[i];
+    var i, ob;
+    // 障碍移动 + 浮动
+    for (i = 0; i < s.obstacles.length; i++) {
+      ob = s.obstacles[i];
       ob.x -= s.speed * DT;
+      if (ob.kind === "mover") {
+        var g2 = 8 + 54 * (0.5 + 0.5 * Math.sin(ob.phase + s.worldX * 0.016));
+        ob.y = s.groundY - g2 - ob.h;
+      }
+    }
 
-      if (!ob.dead) {
-        // 圆与矩形最近点检测
-        var cx = clamp(PLAYER_X, ob.x, ob.x + ob.w);
-        var cy = clamp(s.playerY, ob.y, ob.y + ob.h);
-        var dx = PLAYER_X - cx;
-        var dy = s.playerY - cy;
-        if (dx * dx + dy * dy < PLAYER_R * PLAYER_R && s.invuln <= 0) {
+    // 碰撞
+    for (i = 0; i < s.obstacles.length; i++) {
+      ob = s.obstacles[i];
+      if (ob.dead) continue;
+
+      var cx = clamp(PLAYER_X, ob.x, ob.x + ob.w);
+      var cy = clamp(s.playerY, ob.y, ob.y + ob.h);
+      var dx = PLAYER_X - cx;
+      var dy = s.playerY - cy;
+      var hit = dx * dx + dy * dy < PLAYER_R * PLAYER_R;
+
+      if (hit && s.invuln <= 0) {
+        if (s.shield) {
+          s.shield = false;
+          s.invuln = 0.9;
+          ob.dead = true;
+          events.push({ type: "shield", x: PLAYER_X, y: s.playerY });
+        } else {
           s.hearts -= 1;
           s.combo = 0;
           s.invuln = INVULN_TIME;
@@ -228,38 +332,61 @@
             s.win = false;
           }
         }
+      }
 
-        // 记录“从障碍上方经过时”的最大净空，用于判定完美
-        if (ob.x < PLAYER_X + PLAYER_R && ob.x + ob.w > PLAYER_X - PLAYER_R) {
-          var clearance = ob.y - (s.playerY + PLAYER_R);
-          if (clearance > ob.clearMax) ob.clearMax = clearance;
-        }
+      if (ob.x < PLAYER_X + PLAYER_R && ob.x + ob.w > PLAYER_X - PLAYER_R) {
+        var clearance = ob.y - (s.playerY + PLAYER_R);
+        if (clearance > ob.clearMax) ob.clearMax = clearance;
+      }
 
-        if (!ob.dead && !ob.passed && ob.x + ob.w < PLAYER_X - PLAYER_R) {
-          ob.passed = true;
-          s.combo += 1;
-          if (s.combo > s.bestCombo) s.bestCombo = s.combo;
-          // 整个穿越过程中最高净空 34px 以上记“完美”
-          if (ob.clearMax > 34) {
-            s.perfect += 1;
-            events.push({ type: "perfect", x: PLAYER_X, y: s.playerY });
-          } else {
-            events.push({ type: "clear", x: PLAYER_X, y: s.playerY });
-          }
+      if (!ob.dead && !ob.passed && ob.x + ob.w < PLAYER_X - PLAYER_R) {
+        ob.passed = true;
+        s.combo += 1;
+        if (s.combo > s.bestCombo) s.bestCombo = s.combo;
+        if (ob.clearMax > 34) {
+          s.perfect += 1;
+          events.push({ type: "perfect", x: PLAYER_X, y: s.playerY });
+        } else {
+          events.push({ type: "clear", x: PLAYER_X, y: s.playerY });
         }
       }
     }
 
-    // 清理出屏
+    // 晶体
+    for (i = 0; i < s.crystals.length; i++) {
+      var cr = s.crystals[i];
+      if (cr.taken) continue;
+      cr.x -= s.speed * DT;
+      var ddx = PLAYER_X - cr.x;
+      var ddy = s.playerY - cr.y;
+      if (ddx * ddx + ddy * ddy < (cr.r + PLAYER_R) * (cr.r + PLAYER_R)) {
+        cr.taken = true;
+        s.crystalCount += 1;
+        events.push({ type: "crystal", x: cr.x, y: cr.y });
+        if (s.crystalCount % SHIELD_EVERY === 0) {
+          s.shield = true;
+          events.push({ type: "shieldGet", x: PLAYER_X, y: s.playerY });
+        }
+      }
+    }
+
+    // 清理
     if (s.obstacles.length && s.obstacles[0].x + s.obstacles[0].w < -40) {
       var keep = [];
-      for (var k = 0; k < s.obstacles.length; k++) {
-        if (s.obstacles[k].x + s.obstacles[k].w > -40) keep.push(s.obstacles[k]);
+      for (i = 0; i < s.obstacles.length; i++) {
+        if (s.obstacles[i].x + s.obstacles[i].w > -40) keep.push(s.obstacles[i]);
       }
       s.obstacles = keep;
     }
+    if (s.crystals.length && s.crystals[0].x < -30) {
+      var keepC = [];
+      for (i = 0; i < s.crystals.length; i++) {
+        if (s.crystals[i].x > -30 && !s.crystals[i].taken) keepC.push(s.crystals[i]);
+      }
+      s.crystals = keepC;
+    }
 
-    if (!s.over && s.worldX >= s.targetX) {
+    if (!s.endless && !s.over && s.worldX >= s.targetX) {
       s.over = true;
       s.win = true;
       events.push({ type: "win", x: PLAYER_X, y: s.playerY });
@@ -274,7 +401,8 @@
 
   function makeRecord(s) {
     return {
-      v: 1,
+      v: 2,
+      mode: s.mode,
       level: s.levelIndex,
       seed: s.seed,
       groundY: s.groundY,
@@ -283,19 +411,19 @@
       hearts: s.hearts,
       score: s.score,
       perfect: s.perfect,
+      crystals: s.crystalCount,
       bestCombo: s.bestCombo,
       win: !!s.win,
       inputs: s.inputs.slice(0)
     };
   }
 
-  /**
-   * 回放校验：把这一局的种子和输入完整重跑一遍，逐项比对。
-   * 任何改分数、改米数、删输入的行为都会在这里暴露。
-   */
   function verifyRecord(rec) {
     if (!rec || typeof rec !== "object") return { ok: false, reason: "记录格式错误" };
-    if (!(rec.level >= 0 && rec.level < LEVELS.length)) return { ok: false, reason: "关卡越界" };
+    var mode = rec.mode === "endless" ? "endless" : "level";
+    if (mode === "level" && !(rec.level >= 0 && rec.level < LEVELS.length)) {
+      return { ok: false, reason: "关卡越界" };
+    }
     if (!(rec.steps > 0 && rec.steps <= MAX_STEPS)) return { ok: false, reason: "步数异常" };
     if (!Array.isArray(rec.inputs)) return { ok: false, reason: "输入缺失" };
     if (rec.inputs.length > MAX_INPUTS) return { ok: false, reason: "输入过多" };
@@ -304,15 +432,17 @@
     for (i = 0; i < rec.inputs.length; i++) {
       var it = rec.inputs[i];
       if (!it || !(it.step >= 0) || it.step > rec.steps) return { ok: false, reason: "输入时间越界" };
+      if (it.a !== "down" && it.a !== "up") return { ok: false, reason: "输入类型异常" };
       if (i > 0 && it.step < rec.inputs[i - 1].step) return { ok: false, reason: "输入顺序异常" };
     }
 
-    var s = createSession(rec.level, rec.seed, rec.groundY);
+    var s = createSession(rec.level, rec.seed, rec.groundY, mode);
     var k = 0;
     var guard = 0;
     while (s.steps < rec.steps && !s.over && guard++ < MAX_STEPS) {
       while (k < rec.inputs.length && rec.inputs[k].step === s.steps) {
-        press(s);
+        if (rec.inputs[k].a === "up") release(s);
+        else press(s);
         k++;
       }
       step(s);
@@ -324,6 +454,7 @@
       s.hearts === rec.hearts &&
       s.score === rec.score &&
       s.perfect === rec.perfect &&
+      s.crystalCount === rec.crystals &&
       !!s.win === !!rec.win;
 
     return {
@@ -334,6 +465,7 @@
         hearts: s.hearts,
         score: s.score,
         perfect: s.perfect,
+        crystals: s.crystalCount,
         win: s.win,
         steps: s.steps
       }
@@ -348,6 +480,7 @@
       unlocked: 1,
       stars: {},
       best: {},
+      endlessBest: 0,
       music: true,
       playMs: 0,
       day: "",
@@ -359,11 +492,11 @@
   function normalizeSave(o) {
     var d = defaultSave();
     if (!o || typeof o !== "object") return d;
-
     d.unlocked = clamp(parseInt(o.unlocked, 10) || 1, 1, LEVELS.length);
     d.plays = clamp(parseInt(o.plays, 10) || 0, 0, 999999);
     d.playMs = clamp(parseInt(o.playMs, 10) || 0, 0, 24 * 3600 * 1000);
     d.comboBest = clamp(parseInt(o.comboBest, 10) || 0, 0, 9999);
+    d.endlessBest = clamp(parseInt(o.endlessBest, 10) || 0, 0, 1000000);
     d.day = typeof o.day === "string" ? o.day.slice(0, 10) : "";
     d.music = o.music !== false;
 
@@ -390,10 +523,9 @@
     return d;
   }
 
-  function signSave(d) {
-    // 固定字段顺序，保证 encode / decode 时参与签名的字符串完全一致
+  function bodyOf(d, schema) {
     var body = {
-      schema: d.schema,
+      schema: schema,
       unlocked: d.unlocked,
       stars: d.stars,
       best: d.best,
@@ -403,21 +535,12 @@
       plays: d.plays,
       comboBest: d.comboBest
     };
-    return JSON.stringify(body) + "|" + SAVE_SALT;
+    if (schema >= 2) body.endlessBest = d.endlessBest;
+    return body;
   }
 
   function encodeSave(d) {
-    var body = {
-      schema: SAVE_SCHEMA,
-      unlocked: d.unlocked,
-      stars: d.stars,
-      best: d.best,
-      music: d.music,
-      playMs: d.playMs,
-      day: d.day,
-      plays: d.plays,
-      comboBest: d.comboBest
-    };
+    var body = bodyOf(d, SAVE_SCHEMA);
     body.hash = fnv1a(JSON.stringify(body) + "|" + SAVE_SALT);
     return JSON.stringify(body);
   }
@@ -432,22 +555,15 @@
     } catch (e) {
       return { ok: false, reason: "parse", data: defaultSave() };
     }
-    if (!o || o.schema !== SAVE_SCHEMA) {
+    if (!o || (o.schema !== 1 && o.schema !== SAVE_SCHEMA)) {
       return { ok: false, reason: "schema", data: defaultSave() };
     }
+    var schema = o.schema;
     var given = o.hash;
-    var body = {
-      schema: o.schema,
-      unlocked: o.unlocked,
-      stars: o.stars,
-      best: o.best,
-      music: o.music,
-      playMs: o.playMs,
-      day: o.day,
-      plays: o.plays,
-      comboBest: o.comboBest
-    };
-    var expect = fnv1a(JSON.stringify(body) + "|" + SAVE_SALT);
+    var body = bodyOf(normalizeSave(o), schema);
+    // v1 存档用的是旧盐，保留迁移能力
+    var salt = schema === 1 ? "neon-leap::save::v1::2026" : SAVE_SALT;
+    var expect = fnv1a(JSON.stringify(body) + "|" + salt);
     if (given !== expect) {
       return { ok: false, reason: "tamper", data: defaultSave() };
     }
@@ -456,14 +572,13 @@
 
   /* ============================ 健康防护 ============================ */
 
-  var DAILY_LIMIT_MS = 40 * 60 * 1000;   // 每天 40 分钟
+  var DAILY_LIMIT_MS = 40 * 60 * 1000;
 
   function dayKey(ts) {
     var d = new Date(ts || Date.now());
     return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
   }
 
-  // 返回 { allowed, remainingMs, reason }
   function guardPlayTime(save, now) {
     var today = dayKey(now);
     if (save.day !== today) {
@@ -487,7 +602,9 @@
     PLAYER_X: PLAYER_X,
     LEVELS: LEVELS,
     LEVEL_NAMES: LEVEL_NAMES,
+    ENDLESS_LEVEL: ENDLESS_LEVEL,
     METER: METER,
+    SHIELD_EVERY: SHIELD_EVERY,
     DAILY_LIMIT_MS: DAILY_LIMIT_MS,
     mulberry32: mulberry32,
     fnv1a: fnv1a,
@@ -495,6 +612,7 @@
     levelAt: levelAt,
     createSession: createSession,
     press: press,
+    release: release,
     step: step,
     makeRecord: makeRecord,
     verifyRecord: verifyRecord,

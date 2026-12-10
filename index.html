@@ -58,6 +58,21 @@
   }
   .btn-ghost:active{background:rgba(255,255,255,.1)}
   .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .row3{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+  .btn-mini{
+    height:38px;border-radius:999px;cursor:pointer;
+    border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.03);
+    color:#8ba7b5;font-size:11.5px;letter-spacing:.1em;
+    display:flex;align-items:center;justify-content:center;gap:6px;
+  }
+  .btn-mini .dot{width:6px;height:6px;border-radius:50%;background:#31d07a;box-shadow:0 0 8px #31d07a}
+  .hud-crystals{font-size:12px;color:#ffd166;margin-left:8px;letter-spacing:.02em;text-shadow:0 0 10px rgba(255,209,102,.6)}
+  .hud-shield{
+    margin-left:6px;font-size:9px;color:#04121a;background:#22e0ff;
+    border-radius:50%;width:16px;height:16px;line-height:16px;text-align:center;
+    display:inline-block;vertical-align:middle;font-weight:700;
+  }
+  .hud-shield.off{display:none}
 
   /* ============ 首页 ============ */
   #scrHome{justify-content:space-between;background:linear-gradient(180deg,rgba(4,6,13,.15) 0%,rgba(4,6,13,.10) 30%,rgba(4,6,13,.38) 55%,rgba(4,6,13,.94) 73%,#04060d 80%)}
@@ -191,9 +206,11 @@
     <div class="hud-left">
       <span class="hud-lv" id="hudLv">01</span>
       <span class="hud-hearts" id="hudHearts"></span>
+      <span class="hud-crystals" id="hudCrystals">◈ 0</span>
+      <span class="hud-shield off" id="hudShield">盾</span>
     </div>
     <div class="hud-mid">
-      <div class="meter"><i id="meterFill"></i></div>
+      <div class="meter" id="meterWrap"><i id="meterFill"></i></div>
       <span class="hud-txt" id="hudMeters">0 / 60 米</span>
     </div>
     <button class="hud-pause" id="btnPause" aria-label="暂停">Ⅱ</button>
@@ -204,16 +221,19 @@
     <div class="home-top">
       <p class="eyebrow">NEON LEAP · 一指闯关</p>
       <h1 class="title">霓虹<br>跃迁</h1>
-      <p class="tagline">一指跳跃，穿过十二道霓虹关。<br>近了是光，慢了是墙。</p>
+      <p class="tagline">点一下小跳，按住大跳。<br>穿过十二道霓虹关，吃晶体攒护盾。</p>
     </div>
     <div class="home-bottom">
-      <div class="best-line">最佳 <b id="homeBest">0</b> 米 · 已通关 <b id="homeCleared">0</b>/12</div>
+      <div class="best-line">最佳 <b id="homeBest">0</b> 米 · 已通关 <b id="homeCleared">0</b>/12 · 无尽 <b id="homeEndless">0</b> 米</div>
       <button class="btn-primary" id="btnStart">开 始 闯 关</button>
       <div class="row2">
+        <button class="btn-ghost" id="btnEndless">无 尽 模 式</button>
         <button class="btn-ghost" id="btnLevels">关 卡 选 择</button>
-        <button class="btn-ghost" id="btnMusic">♪ 音 乐 开</button>
       </div>
-      <button class="guard" id="btnGuard"><span class="dot"></span>防护网已开启 · 查看机制</button>
+      <div class="row3">
+        <button class="btn-mini" id="btnMusic">♪ 音 乐 开</button>
+        <button class="btn-mini" id="btnGuard"><span class="dot"></span>防护网</button>
+      </div>
     </div>
   </div>
 
@@ -238,8 +258,8 @@
       <div class="stars-big" id="resStars">★★★</div>
       <div class="stat-row">
         <div><b id="resMeters">0</b><span>米</span></div>
-        <div><b id="resPerfect">0</b><span>完美</span></div>
-        <div><b id="resBest">0</b><span>最佳</span></div>
+        <div><b id="resPerfect">0</b><span id="resLabel2">完美</span></div>
+        <div><b id="resBest">0</b><span id="resLabel3">最佳</span></div>
       </div>
       <button class="btn-primary" id="btnNext">下 一 关</button>
       <div class="row2" style="margin-top:10px">
@@ -323,9 +343,10 @@
   var lastTs = 0;
   var levelStartAt = 0;
   var currentLevel = 0;
+  var gameMode = "level";
   var lastVerify = null;
   var demoBot = false;
-  var hudCache = { hearts: -1, meters: -1, lv: -1 };
+  var hudCache = { hearts: -1, meters: -1, lv: -1, crystals: -1, shield: null, endless: null };
 
   var sound = { bgm: null, jump: null, hit: null, perfect: null, win: null, lose: null };
   var audioReady = false;
@@ -365,6 +386,7 @@
       session.groundY = gy;
       session.playerY += delta;
       for (var i = 0; i < session.obstacles.length; i++) session.obstacles[i].y += delta;
+      for (var j = 0; j < session.crystals.length; j++) session.crystals[j].y += delta;
     }
     fx.stars = R.makeStars(90, Core.WORLD_W, vh);
   }
@@ -402,6 +424,7 @@
   function updateHome() {
     $("homeBest").textContent = bestOverall();
     $("homeCleared").textContent = clearedCount();
+    $("homeEndless").textContent = save.endlessBest || 0;
     $("btnMusic").textContent = save.music ? "♪ 音 乐 开" : "♪ 音 乐 关";
     $("btnStart").textContent = save.unlocked > 1
       ? "继 续 · 第 " + save.unlocked + " 关"
@@ -523,6 +546,21 @@
         spawnParticles(10, ev.x, ev.y, ["#ffd166", "#fff3c4"], 150);
         sfx("perfect");
         break;
+      case "crystal":
+        spawnParticles(5, ev.x, ev.y, ["#ffd166", "#fff3c4"], 90);
+        sfx("perfect");
+        break;
+      case "shieldGet":
+        popup("护盾 +1", "#22e0ff", 12);
+        spawnParticles(12, 64, session.playerY, ["#22e0ff", "#b9f6ff"], 160);
+        sfx("perfect");
+        break;
+      case "shield":
+        popup("护盾抵挡", "#22e0ff", 12);
+        fx.shake = 0.6;
+        spawnParticles(16, ev.x, ev.y, ["#22e0ff", "#b9f6ff"], 180);
+        sfx("hit");
+        break;
       case "win":
         spawnParticles(30, 187, view.groundY - 120, ["#22e0ff", "#7b61ff", "#ffd166"], 260);
         break;
@@ -557,13 +595,14 @@
   }
 
   /* ================= 游戏流程 ================= */
-  function startLevel(idx) {
+  function startLevel(idx, gm) {
     var guard = Core.guardPlayTime(save, Date.now());
     if (!guard.allowed) { toast(guard.reason); return; }
 
+    gameMode = gm === "endless" ? "endless" : "level";
     currentLevel = Core.clamp(idx, 0, Core.LEVELS.length - 1);
     var seed = ((Date.now() ^ Math.imul(currentLevel + 1, 2654435761)) >>> 0) || 1;
-    session = Core.createSession(currentLevel, seed, view.groundY);
+    session = Core.createSession(gameMode === "endless" ? 0 : currentLevel, seed, view.groundY, gameMode);
 
     acc = 0;
     levelStartAt = Date.now();
@@ -572,7 +611,7 @@
     fx.trail.length = 0;
     fx.shake = 0;
     fx.flash = 0;
-    hudCache = { hearts: -1, meters: -1, lv: -1 };
+    hudCache = { hearts: -1, meters: -1, lv: -1, crystals: -1, shield: null, endless: null };
 
     mode = "playing";
     setScreen(null);
@@ -582,29 +621,47 @@
 
     var hint = document.createElement("div");
     hint.className = "hint";
-    hint.textContent = session.level.n === 1 ? "点 击 屏 幕 跳 跃" : "节 奏 起 来";
+    hint.textContent = gameMode === "endless"
+      ? "无 尽 模 式 · 越 跑 越 快"
+      : (session.level.n === 1 ? "点 一 下 小 跳 · 按 住 大 跳" : "节 奏 起 来");
     $("app").appendChild(hint);
-    setTimeout(function () { if (hint.parentNode) hint.parentNode.removeChild(hint); }, 2500);
+    setTimeout(function () { if (hint.parentNode) hint.parentNode.removeChild(hint); }, 2600);
   }
 
   function updateHud(force) {
     if (!session) return;
-    var meters = Math.floor(session.worldX / Core.METER);
-    if (force || hudCache.hearts !== session.hearts) {
-      hudCache.hearts = session.hearts;
+    var s = session;
+    var meters = Math.floor(s.worldX / Core.METER);
+    if (force || hudCache.hearts !== s.hearts) {
+      hudCache.hearts = s.hearts;
       var h = "";
-      for (var i = 0; i < 3; i++) h += '<span class="' + (i < session.hearts ? "on" : "off") + '">♥</span>';
+      for (var i = 0; i < 3; i++) h += '<span class="' + (i < s.hearts ? "on" : "off") + '">♥</span>';
       $("hudHearts").innerHTML = h;
     }
-    if (force || hudCache.lv !== session.level.n) {
-      hudCache.lv = session.level.n;
-      $("hudLv").textContent = ("0" + session.level.n).slice(-2);
+    if (force || hudCache.lv !== (s.endless ? -1 : s.level.n)) {
+      hudCache.lv = s.endless ? -1 : s.level.n;
+      $("hudLv").textContent = s.endless ? "∞" : ("0" + s.level.n).slice(-2);
     }
-    if (force || hudCache.meters !== meters) {
+    if (force || hudCache.crystals !== s.crystalCount) {
+      hudCache.crystals = s.crystalCount;
+      $("hudCrystals").textContent = "◈ " + s.crystalCount;
+    }
+    if (force || hudCache.shield !== s.shield) {
+      hudCache.shield = s.shield;
+      $("hudShield").classList.toggle("off", !s.shield);
+    }
+    if (force || hudCache.meters !== meters || hudCache.endless !== s.endless) {
       hudCache.meters = meters;
-      var target = session.level.target;
-      $("meterFill").style.width = Math.min(100, (meters / target) * 100) + "%";
-      $("hudMeters").textContent = meters + " / " + target + " 米";
+      hudCache.endless = s.endless;
+      if (s.endless) {
+        $("meterWrap").style.display = "none";
+        $("hudMeters").textContent = meters + " 米 · 最佳 " + (save.endlessBest || 0);
+      } else {
+        $("meterWrap").style.display = "";
+        var target = s.level.target;
+        $("meterFill").style.width = Math.min(100, (meters / target) * 100) + "%";
+        $("hudMeters").textContent = meters + " / " + target + " 米";
+      }
     }
   }
 
@@ -621,12 +678,17 @@
 
     var win = !!session.win;
     var stars = 0;
-    var lvKey = session.level.n;
+    var meters = Math.floor(session.worldX / Core.METER);
 
-    if (win && lastVerify.ok) {
+    if (session.endless) {
+      if (lastVerify.ok && meters > (save.endlessBest || 0)) save.endlessBest = meters;
+      if (!lastVerify.ok) toast("本局校验未通过，成绩未保存");
+      save.plays = (save.plays || 0) + 1;
+      if (session.bestCombo > (save.comboBest || 0)) save.comboBest = session.bestCombo;
+    } else if (win && lastVerify.ok) {
+      var lvKey = session.level.n;
       stars = session.hearts === 3 ? 3 : (session.hearts === 2 ? 2 : 1);
       if (!save.stars[lvKey] || stars > save.stars[lvKey]) save.stars[lvKey] = stars;
-      var meters = Math.floor(session.worldX / Core.METER);
       if (!save.best[lvKey] || meters > save.best[lvKey]) save.best[lvKey] = meters;
       save.unlocked = Math.min(Core.LEVELS.length, Math.max(save.unlocked, lvKey + 1));
       save.plays = (save.plays || 0) + 1;
@@ -640,30 +702,50 @@
   }
 
   function showResult(stars) {
+    var endless = !!session.endless;
     var win = !!session.win;
-    $("resEyebrow").textContent = win ? "LEVEL CLEAR" : "LEVEL FAILED";
-    $("resTitle").textContent = win ? "通 关" : "差 一 点";
-    $("resTitle").className = "result-title " + (win ? "win" : "lose");
+    var meters = Math.floor(session.worldX / Core.METER);
 
-    var s = "";
-    for (var i = 0; i < 3; i++) s += '<span class="' + (i < stars ? "" : "off") + '">★</span>';
-    $("resStars").innerHTML = s;
-
-    $("resMeters").textContent = Math.floor(session.worldX / Core.METER);
-    $("resPerfect").textContent = session.perfect;
-    $("resBest").textContent = save.best[session.level.n] || 0;
-
-    var next = $("btnNext");
-    if (win && currentLevel < Core.LEVELS.length - 1) {
-      next.textContent = "下 一 关";
-    } else if (win) {
-      next.textContent = "全 部 通 关";
+    if (endless) {
+      $("resEyebrow").textContent = "ENDLESS RUN";
+      $("resTitle").textContent = "本 次 " + meters + " 米";
+      $("resTitle").className = "result-title win";
+      $("resStars").innerHTML = "";
+      $("resMeters").textContent = meters;
+      $("resPerfect").textContent = session.crystalCount;
+      $("resLabel2").textContent = "晶体";
+      $("resBest").textContent = save.endlessBest || 0;
+      $("resLabel3").textContent = "无尽最佳";
+      $("btnNext").textContent = "再 来 一 次";
     } else {
-      next.textContent = "再 来 一 次";
+      $("resEyebrow").textContent = win ? "LEVEL CLEAR" : "LEVEL FAILED";
+      $("resTitle").textContent = win ? "通 关" : "差 一 点";
+      $("resTitle").className = "result-title " + (win ? "win" : "lose");
+
+      var s = "";
+      for (var i = 0; i < 3; i++) s += '<span class="' + (i < stars ? "" : "off") + '">★</span>';
+      $("resStars").innerHTML = s;
+
+      $("resMeters").textContent = meters;
+      $("resPerfect").textContent = session.perfect;
+      $("resLabel2").textContent = "完美";
+      $("resBest").textContent = save.best[session.level.n] || 0;
+      $("resLabel3").textContent = "最佳";
+
+      var next = $("btnNext");
+      if (win && currentLevel < Core.LEVELS.length - 1) {
+        next.textContent = "下 一 关";
+      } else if (win) {
+        next.textContent = "全 部 通 关";
+      } else {
+        next.textContent = "再 来 一 次";
+      }
     }
 
     setScreen("scrResult");
-    if (win) sfx("win"); else sfx("lose");
+    if (endless) sfx("lose");
+    else if (win) sfx("win");
+    else sfx("lose");
   }
 
   function pause() {
@@ -807,14 +889,28 @@
       if (mode === "playing" && session) Core.press(session);
     });
 
+    // 松手 = 截断跳跃高度：点一下小跳，按住大跳
+    window.addEventListener("pointerup", function () {
+      if (mode === "playing" && session) Core.release(session);
+    });
+    window.addEventListener("pointercancel", function () {
+      if (mode === "playing" && session) Core.release(session);
+    });
+
     window.addEventListener("keydown", function (e) {
       if (e.code === "Space" || e.code === "ArrowUp") {
         e.preventDefault();
+        if (e.repeat) return;
         if (mode === "playing" && session) Core.press(session);
       }
       if (e.code === "Escape") {
         if (mode === "playing") pause();
         else if (mode === "paused") resume();
+      }
+    });
+    window.addEventListener("keyup", function (e) {
+      if (e.code === "Space" || e.code === "ArrowUp") {
+        if (mode === "playing" && session) Core.release(session);
       }
     });
 
@@ -826,6 +922,11 @@
       initAudio();
       startMusic();
       startLevel(Math.min(save.unlocked - 1, Core.LEVELS.length - 1));
+    });
+    $("btnEndless").addEventListener("click", function () {
+      initAudio();
+      startMusic();
+      startLevel(0, "endless");
     });
     $("btnLevels").addEventListener("click", function () {
       buildLevels();
@@ -854,11 +955,15 @@
 
     $("btnPause").addEventListener("click", pause);
     $("btnResume").addEventListener("click", resume);
-    $("btnRestart").addEventListener("click", function () { startLevel(currentLevel); });
+    $("btnRestart").addEventListener("click", function () {
+      startLevel(gameMode === "endless" ? 0 : currentLevel, gameMode);
+    });
     $("btnQuit").addEventListener("click", quitToHome);
 
     $("btnNext").addEventListener("click", function () {
-      if (session && session.win && currentLevel < Core.LEVELS.length - 1) {
+      if (session && session.endless) {
+        startLevel(0, "endless");
+      } else if (session && session.win && currentLevel < Core.LEVELS.length - 1) {
         startLevel(currentLevel + 1);
       } else if (session && session.win) {
         quitToHome();
@@ -878,8 +983,33 @@
   }
 
   /* ================= 调试直达（截图 / 演示用） =================
-     ?screen=levels | guard | pause | play | result   &level=3 &bot=1
+     ?screen=levels | guard | pause | play | result | endless   &level=3
   */
+  function botDrive(s, st) {
+    if (st.hold > 0) {
+      st.hold -= Core.DT;
+      if (st.hold <= 0) {
+        Core.release(s);
+        st.hold = 0;
+      }
+      return;
+    }
+    var near = Infinity;
+    var tall = false;
+    for (var i = 0; i < s.obstacles.length; i++) {
+      var ob = s.obstacles[i];
+      var d = ob.x - Core.PLAYER_X;
+      if (d > 0 && d < near) {
+        near = d;
+        tall = ob.h > 62;
+      }
+    }
+    if (s.onGround && near < 85) {
+      Core.press(s);
+      st.hold = 0.26;
+    }
+  }
+
   function demoRoute() {
     var q = {};
     if (location.search) {
@@ -896,16 +1026,13 @@
     if (q.screen === "levels") { buildLevels(); setScreen("scrLevels"); return; }
     if (q.screen === "guard") { setScreen("scrGuard"); return; }
     if (q.screen === "pause") { startLevel(idx); pause(); return; }
+    if (q.screen === "endless") { startLevel(0, "endless"); return; }
     if (q.screen === "result") {
-      var s = Core.createSession(idx, 909090, view.groundY);
+      var s = Core.createSession(idx, 909090, view.groundY, "level");
+      var stR = { hold: 0 };
       var guardN = 0;
       while (!s.over && guardN++ < 20000) {
-        var near = Infinity;
-        for (var oi = 0; oi < s.obstacles.length; oi++) {
-          var dd = s.obstacles[oi].x - Core.PLAYER_X;
-          if (dd > 0 && dd < near) near = dd;
-        }
-        if (s.onGround && near < 95) Core.press(s);
+        botDrive(s, stR);
         Core.step(s);
       }
       session = s;
@@ -921,17 +1048,17 @@
       if (q.freeze === "1") {
         // 预演一段，停在小球跃过障碍的瞬间，方便截图/演示
         var ss = session;
+        var st = { hold: 0 };
         var guardF = 0;
-        while (!ss.over && guardF++ < 3000) {
-          var nearF = Infinity;
-          for (var oi = 0; oi < ss.obstacles.length; oi++) {
-            var ddf = ss.obstacles[oi].x - Core.PLAYER_X;
-            if (ddf > 0 && ddf < nearF) nearF = ddf;
-          }
-          if (ss.onGround && nearF < 95) Core.press(ss);
+        while (!ss.over && guardF++ < 4000) {
+          botDrive(ss, st);
           Core.step(ss);
           var hgt = (ss.groundY - Core.PLAYER_R) - ss.playerY;
-          if (hgt > 45 && ss.vy < 60) break;
+          var nearOb = false;
+          for (var oi = 0; oi < ss.obstacles.length; oi++) {
+            if (Math.abs(ss.obstacles[oi].x - Core.PLAYER_X) < 95) nearOb = true;
+          }
+          if (ss.steps > 200 && hgt > 88 && Math.abs(ss.vy) < 140 && nearOb) break;
         }
         mode = "demo";
         demoBot = false;

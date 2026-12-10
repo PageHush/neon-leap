@@ -179,14 +179,25 @@
     var x = ob.x, y = ob.y, w = ob.w, h = ob.h;
     if (x > 420 || x + w < -40) return;
 
+    var pal = ob.tag === "high"
+      ? ["#ffd166", "#ff8a3d", "#7a3b00"]
+      : ob.tag === "mover"
+        ? ["#c8a8ff", "#7b61ff", "#2b1a5e"]
+        : ["#ff5c8d", "#ff2d6f", "#8e0f3c"];
+    var glow = ob.tag === "high"
+      ? "rgba(255,209,102,0.9)"
+      : ob.tag === "mover"
+        ? "rgba(123,97,255,0.9)"
+        : "rgba(255,45,111,0.9)";
+
     ctx.save();
-    ctx.shadowColor = "rgba(255,45,111,0.9)";
+    ctx.shadowColor = glow;
     ctx.shadowBlur = 16;
 
     var g = ctx.createLinearGradient(x, y, x, y + h);
-    g.addColorStop(0, "#ff5c8d");
-    g.addColorStop(0.5, "#ff2d6f");
-    g.addColorStop(1, "#8e0f3c");
+    g.addColorStop(0, pal[0]);
+    g.addColorStop(0.5, pal[1]);
+    g.addColorStop(1, pal[2]);
     ctx.fillStyle = g;
     rr(ctx, x, y, w, h, 5);
     ctx.fill();
@@ -297,6 +308,39 @@
     ctx.globalAlpha = 1;
   }
 
+  function crystals(ctx, list, time) {
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      if (c.taken) continue;
+      var y = c.y + Math.sin(time * 4 + c.x * 0.05) * 2;
+      var size = 13;
+      ctx.save();
+      ctx.translate(c.x, y);
+      ctx.rotate(Math.PI / 4);
+      ctx.shadowColor = "rgba(255,209,102,0.9)";
+      ctx.shadowBlur = 12;
+      var g = ctx.createLinearGradient(-size / 2, -size / 2, size / 2, size / 2);
+      g.addColorStop(0, "#fff6d0");
+      g.addColorStop(0.55, "#ffd166");
+      g.addColorStop(1, "#ff9f43");
+      ctx.fillStyle = g;
+      ctx.fillRect(-size / 2, -size / 2, size, size);
+      ctx.restore();
+    }
+  }
+
+  function shieldRing(ctx, x, y, t) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(34,224,255,0.9)";
+    ctx.lineWidth = 2;
+    ctx.shadowColor = "rgba(34,224,255,0.9)";
+    ctx.shadowBlur = 14;
+    ctx.beginPath();
+    ctx.arc(x, y, 21 + Math.sin(t * 5) * 1.6, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function scene(ctx, s, fx, view) {
     var w = view.w;
     var h = view.h;
@@ -316,8 +360,10 @@
 
     for (var i = 0; i < s.obstacles.length; i++) obstacle(ctx, s.obstacles[i]);
 
+    crystals(ctx, s.crystals, fx.t);
     trail(ctx, fx.trail);
     player(ctx, s, fx.t);
+    if (s.shield) shieldRing(ctx, 64, s.playerY, fx.t);
     particles(ctx, fx.particles);
     popups(ctx, fx.popups);
 
