@@ -1,0 +1,991 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#04060d">
+<title>霓虹跃迁 · 一指闯关</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;background:#04060d;overflow:hidden;overscroll-behavior:none}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",system-ui,sans-serif;
+    color:#e8f6fb;user-select:none;
+  }
+  #app{
+    position:relative;width:100%;height:100vh;height:100dvh;max-width:520px;margin:0 auto;
+    overflow:hidden;background:#04060d;touch-action:none;
+  }
+  #app::after{
+    content:"";position:absolute;inset:0;z-index:60;pointer-events:none;
+    background:repeating-linear-gradient(180deg,rgba(255,255,255,.022) 0 1px,transparent 1px 3px);
+    mix-blend-mode:overlay;
+  }
+  #cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+
+  /* ============ 通用界面 ============ */
+  .screen{
+    position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;
+    padding:calc(26px + env(safe-area-inset-top)) 26px calc(24px + env(safe-area-inset-bottom));
+    background:linear-gradient(180deg,rgba(4,6,13,.78) 0%,rgba(4,6,13,.93) 40%,#04060d 76%);
+    animation:fadeIn .28s ease both;
+  }
+  .screen.hidden{display:none}
+  @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+  html.noanim *{animation:none!important;transition:none!important}
+
+  .eyebrow{font-size:10px;letter-spacing:.36em;color:#22e0ff;opacity:.85;font-weight:600}
+  .title{
+    margin:12px 0 16px;font-size:clamp(50px,16vw,68px);line-height:1.02;font-weight:900;
+    letter-spacing:.12em;
+    background:linear-gradient(180deg,#ffffff 0%,#c9f7ff 44%,#22e0ff 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 0 22px rgba(34,224,255,.35));
+  }
+  .tagline{font-size:13px;line-height:1.95;color:#95adba;letter-spacing:.02em}
+  .btn-primary{
+    width:100%;height:56px;border:0;border-radius:999px;cursor:pointer;
+    background:linear-gradient(135deg,#22e0ff,#5b8cff 55%,#7b61ff);
+    color:#04121a;font-size:16px;font-weight:800;letter-spacing:.18em;
+    box-shadow:0 12px 34px rgba(34,224,255,.32),inset 0 1px 0 rgba(255,255,255,.55);
+    transition:transform .12s,box-shadow .2s;
+  }
+  .btn-primary:active{transform:scale(.975)}
+  .btn-ghost{
+    height:46px;border-radius:999px;cursor:pointer;
+    border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.045);
+    color:#cfe9f2;font-size:13px;letter-spacing:.12em;transition:.15s;
+  }
+  .btn-ghost:active{background:rgba(255,255,255,.1)}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+  /* ============ 首页 ============ */
+  #scrHome{justify-content:space-between;background:linear-gradient(180deg,rgba(4,6,13,.15) 0%,rgba(4,6,13,.10) 30%,rgba(4,6,13,.38) 55%,rgba(4,6,13,.94) 73%,#04060d 80%)}
+  .home-top{padding-top:5vh}
+  .home-bottom{display:flex;flex-direction:column;gap:12px}
+  .best-line{font-size:11.5px;color:#7e97a5;letter-spacing:.06em;text-align:center;margin-bottom:2px}
+  .best-line b{color:#dff8ff;font-weight:700;font-size:13px}
+  .guard{
+    margin-top:6px;display:flex;align-items:center;justify-content:center;gap:7px;
+    border:0;background:none;color:#6f8b99;font-size:10.5px;letter-spacing:.08em;cursor:pointer;
+  }
+  .guard .dot{
+    width:6px;height:6px;border-radius:50%;background:#31d07a;
+    box-shadow:0 0 10px #31d07a;animation:blink 2.4s infinite;
+  }
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
+
+  /* ============ 关卡选择 ============ */
+  .levels-head{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:18px}
+  .sc-title{margin:6px 0 0;font-size:26px;font-weight:900;letter-spacing:.14em}
+  .back{
+    width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.14);
+    background:rgba(255,255,255,.04);color:#cfe9f2;font-size:18px;line-height:1;cursor:pointer;
+  }
+  .grid{
+    display:grid;grid-template-columns:repeat(3,1fr);gap:11px;
+    overflow-y:auto;padding:2px 2px 12px;flex:1;align-content:start;
+  }
+  .lv{
+    position:relative;aspect-ratio:1/1.08;border-radius:16px;cursor:pointer;
+    border:1px solid rgba(255,255,255,.13);background:rgba(255,255,255,.055);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+    color:#eaffff;transition:transform .12s,border-color .2s;
+  }
+  .lv:active{transform:scale(.96)}
+  .lv.open{border-color:rgba(34,224,255,.5);box-shadow:0 0 0 1px rgba(34,224,255,.14),0 10px 26px rgba(34,224,255,.12);background:rgba(34,224,255,.08)}
+  .lv.locked{opacity:.55;cursor:not-allowed}
+  .lv-num{font-size:25px;font-weight:900;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+  .lv-name{font-size:10px;color:#87a3b1;letter-spacing:.06em}
+  .lv-stars{font-size:10px;letter-spacing:2px;color:#ffd166;line-height:1}
+  .lv-stars .off{color:rgba(255,255,255,.16)}
+  .lv-lock{font-size:9px;letter-spacing:.16em;color:#6f8b99;line-height:1}
+  .levels-foot{text-align:center;font-size:11px;color:#6f8b99;letter-spacing:.1em;padding-top:10px}
+
+  /* ============ 结算 / 暂停 ============ */
+  .result-card{
+    margin:auto;width:100%;padding:28px 22px 24px;border-radius:26px;text-align:center;
+    border:1px solid rgba(255,255,255,.1);background:rgba(9,15,29,.72);
+    -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+    box-shadow:0 24px 70px rgba(0,0,0,.5);
+    animation:pop .32s cubic-bezier(.2,.9,.3,1.2) both;
+  }
+  @keyframes pop{from{opacity:0;transform:translateY(18px) scale(.96)}to{opacity:1;transform:none}}
+  .result-title{margin:8px 0 2px;font-size:36px;font-weight:900;letter-spacing:.16em}
+  .result-title.win{color:#b9f6ff;text-shadow:0 0 26px rgba(34,224,255,.55)}
+  .result-title.lose{color:#ff9ab6;text-shadow:0 0 26px rgba(255,45,111,.4)}
+  .stars-big{font-size:35px;letter-spacing:9px;color:#ffd166;margin:8px 0 4px;text-shadow:0 0 18px rgba(255,209,102,.5)}
+  .stars-big .off{color:rgba(255,255,255,.13);text-shadow:none}
+  .pause-sub{font-size:12.5px;color:#8ba7b5;letter-spacing:.05em;margin:6px 0 22px}
+  .stat-row{display:flex;justify-content:space-around;margin:16px 0 22px;padding:14px 0;border-top:1px solid rgba(255,255,255,.07);border-bottom:1px solid rgba(255,255,255,.07)}
+  .stat-row b{display:block;font-size:24px;font-weight:900;color:#eaffff;font-variant-numeric:tabular-nums}
+  .stat-row span{font-size:10.5px;color:#7e97a5;letter-spacing:.16em}
+
+  /* ============ HUD ============ */
+  .hud{
+    position:absolute;top:0;left:0;right:0;z-index:30;pointer-events:none;
+    display:flex;align-items:center;gap:12px;
+    padding:calc(12px + env(safe-area-inset-top)) 16px 12px;
+    background:linear-gradient(180deg,rgba(4,6,13,.9),rgba(4,6,13,0));
+  }
+  .hud.hidden{display:none}
+  .hud-left{display:flex;align-items:center;gap:9px}
+  .hud-lv{
+    font-size:15px;font-weight:900;letter-spacing:.04em;color:#22e0ff;
+    border:1px solid rgba(34,224,255,.35);border-radius:9px;padding:3px 7px;line-height:1;
+    text-shadow:0 0 12px rgba(34,224,255,.6);
+  }
+  .hud-hearts{display:flex;gap:2px;font-size:13px;line-height:1}
+  .hud-hearts .on{color:#ff2d6f;text-shadow:0 0 10px rgba(255,45,111,.8)}
+  .hud-hearts .off{color:rgba(255,255,255,.18)}
+  .hud-mid{flex:1;min-width:0}
+  .meter{height:4px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}
+  .meter i{display:block;height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,#22e0ff,#7b61ff);box-shadow:0 0 12px rgba(34,224,255,.7);transition:width .12s linear}
+  .hud-txt{display:block;margin-top:4px;font-size:9.5px;color:#8ba7b5;letter-spacing:.1em;text-align:right;font-variant-numeric:tabular-nums}
+  .hud-pause{
+    pointer-events:auto;width:34px;height:34px;border-radius:50%;cursor:pointer;
+    border:1px solid rgba(255,255,255,.18);background:rgba(8,12,24,.55);color:#cfe9f2;
+    font-size:12px;letter-spacing:1px;
+  }
+
+  /* ============ 提示 / Toast ============ */
+  .hint{
+    position:absolute;left:0;right:0;bottom:22%;z-index:25;text-align:center;pointer-events:none;
+    font-size:12px;letter-spacing:.24em;color:#8ff3ff;text-shadow:0 0 16px rgba(34,224,255,.7);
+    animation:hintUp 2.4s ease both;
+  }
+  @keyframes hintUp{0%{opacity:0;transform:translateY(8px)}18%{opacity:1}72%{opacity:1}100%{opacity:0;transform:translateY(-10px)}}
+  .toast{
+    position:absolute;left:50%;bottom:96px;z-index:70;transform:translate(-50%,10px);
+    max-width:84%;padding:11px 18px;border-radius:999px;
+    background:rgba(12,18,32,.94);border:1px solid rgba(34,224,255,.25);
+    color:#dff8ff;font-size:12px;letter-spacing:.04em;line-height:1.5;text-align:center;
+    opacity:0;pointer-events:none;transition:.25s;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+
+  /* ============ 防护网 ============ */
+  .guard-list{display:flex;flex-direction:column;gap:10px;padding:2px}
+  .gcard{
+    border:1px solid rgba(255,255,255,.09);border-radius:16px;padding:14px 15px;
+    background:rgba(255,255,255,.04);
+  }
+  .gcard h3{font-size:12.5px;letter-spacing:.12em;color:#b9f6ff;margin-bottom:6px;display:flex;align-items:center;gap:8px}
+  .gcard h3 i{width:14px;height:14px;border-radius:4px;background:linear-gradient(135deg,#22e0ff,#7b61ff);display:inline-block}
+  .gcard p{font-size:11.5px;line-height:1.8;color:#8ba7b5}
+  .selftest{font-size:11px;line-height:1.9;color:#8ba7b5;margin-top:12px;white-space:pre-wrap;min-height:20px}
+  .selftest .ok{color:#31d07a}
+  .selftest .bad{color:#ff6b8a}
+
+  @media (min-width:560px){
+    #app{box-shadow:0 0 90px rgba(34,224,255,.12);border-left:1px solid rgba(255,255,255,.05);border-right:1px solid rgba(255,255,255,.05)}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="cv"></canvas>
+
+  <!-- ================= 游戏中 HUD ================= -->
+  <div class="hud hidden" id="hud">
+    <div class="hud-left">
+      <span class="hud-lv" id="hudLv">01</span>
+      <span class="hud-hearts" id="hudHearts"></span>
+    </div>
+    <div class="hud-mid">
+      <div class="meter"><i id="meterFill"></i></div>
+      <span class="hud-txt" id="hudMeters">0 / 60 米</span>
+    </div>
+    <button class="hud-pause" id="btnPause" aria-label="暂停">Ⅱ</button>
+  </div>
+
+  <!-- ================= 首页 ================= -->
+  <div class="screen" id="scrHome">
+    <div class="home-top">
+      <p class="eyebrow">NEON LEAP · 一指闯关</p>
+      <h1 class="title">霓虹<br>跃迁</h1>
+      <p class="tagline">一指跳跃，穿过十二道霓虹关。<br>近了是光，慢了是墙。</p>
+    </div>
+    <div class="home-bottom">
+      <div class="best-line">最佳 <b id="homeBest">0</b> 米 · 已通关 <b id="homeCleared">0</b>/12</div>
+      <button class="btn-primary" id="btnStart">开 始 闯 关</button>
+      <div class="row2">
+        <button class="btn-ghost" id="btnLevels">关 卡 选 择</button>
+        <button class="btn-ghost" id="btnMusic">♪ 音 乐 开</button>
+      </div>
+      <button class="guard" id="btnGuard"><span class="dot"></span>防护网已开启 · 查看机制</button>
+    </div>
+  </div>
+
+  <!-- ================= 关卡选择 ================= -->
+  <div class="screen hidden" id="scrLevels">
+    <div class="levels-head">
+      <div>
+        <p class="eyebrow">SELECT LEVEL</p>
+        <h2 class="sc-title">关卡选择</h2>
+      </div>
+      <button class="back" id="btnLevelsBack" aria-label="返回">✕</button>
+    </div>
+    <div class="grid" id="lvGrid"></div>
+    <div class="levels-foot" id="levelsFoot">已通关 0 / 12</div>
+  </div>
+
+  <!-- ================= 结算 ================= -->
+  <div class="screen hidden" id="scrResult">
+    <div class="result-card">
+      <p class="eyebrow" id="resEyebrow">LEVEL CLEAR</p>
+      <h2 class="result-title win" id="resTitle">通 关</h2>
+      <div class="stars-big" id="resStars">★★★</div>
+      <div class="stat-row">
+        <div><b id="resMeters">0</b><span>米</span></div>
+        <div><b id="resPerfect">0</b><span>完美</span></div>
+        <div><b id="resBest">0</b><span>最佳</span></div>
+      </div>
+      <button class="btn-primary" id="btnNext">下 一 关</button>
+      <div class="row2" style="margin-top:10px">
+        <button class="btn-ghost" id="btnResultLevels">关 卡</button>
+        <button class="btn-ghost" id="btnResultHome">首 页</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 暂停 ================= -->
+  <div class="screen hidden" id="scrPause">
+    <div class="result-card">
+      <p class="eyebrow">PAUSED</p>
+      <h2 class="result-title">暂 停</h2>
+      <p class="pause-sub">深呼吸一下，光还在前面。</p>
+      <button class="btn-primary" id="btnResume">继 续</button>
+      <div class="row2" style="margin-top:10px">
+        <button class="btn-ghost" id="btnRestart">重 开</button>
+        <button class="btn-ghost" id="btnQuit">退 出</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 防护网 ================= -->
+  <div class="screen hidden" id="scrGuard">
+    <div class="levels-head">
+      <div>
+        <p class="eyebrow">PROTECTION</p>
+        <h2 class="sc-title">防 护 网</h2>
+      </div>
+      <button class="back" id="btnGuardBack" aria-label="返回">✕</button>
+    </div>
+    <div class="guard-list">
+      <div class="gcard">
+        <h3><i></i>回放校验</h3>
+        <p>每局记录种子与输入时间线，结算时把整局 1:1 重跑一遍，米数、血量、分数、完美数逐项比对。改分数、删输入都会在重放里露馅。</p>
+      </div>
+      <div class="gcard">
+        <h3><i></i>存档签名</h3>
+        <p>进度用 FNV-1a + 盐签名，任何一项被手改都会验签失败，自动回滚到初始存档，不会把作弊数据带进下一关。</p>
+      </div>
+      <div class="gcard">
+        <h3><i></i>运行防护</h3>
+        <p>固定步长 1/60 秒推进，帧率高低都不影响结果；输入防抖、失焦自动暂停、单局 10 分钟上限，避免卡帧刷分。</p>
+      </div>
+      <div class="gcard">
+        <h3><i></i>健康防护</h3>
+        <p>每天累计 40 分钟自动休息，到点会提示明天再来。游戏是消遣，别让它反过来消耗你。</p>
+      </div>
+    </div>
+    <button class="btn-primary" id="btnSelftest" style="margin-top:14px">运 行 自 检</button>
+    <div class="selftest" id="selftestOut"></div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<script src="core/game-core.js"></script>
+<script src="core/game-render.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  var Core = window.GameCore;
+  var R = window.GameRender;
+  var $ = function (id) { return document.getElementById(id); };
+  var cv = $("cv");
+  var ctx = cv.getContext("2d");
+
+  var STORE_KEY = "neon-leap-save-v1";
+  var screens = ["scrHome", "scrLevels", "scrResult", "scrPause", "scrGuard"];
+
+  var view = { w: 375, h: 667, groundY: 540, scale: 1 };
+  var fx = { stars: [], particles: [], popups: [], trail: [], shake: 0, flash: 0, t: 0 };
+
+  var save = null;
+  var saveBroken = false;
+  var mode = "home";
+  var session = null;
+  var acc = 0;
+  var lastTs = 0;
+  var levelStartAt = 0;
+  var currentLevel = 0;
+  var lastVerify = null;
+  var demoBot = false;
+  var hudCache = { hearts: -1, meters: -1, lv: -1 };
+
+  var sound = { bgm: null, jump: null, hit: null, perfect: null, win: null, lose: null };
+  var audioReady = false;
+
+  /* ================= 存档 ================= */
+  function loadSave() {
+    var raw = null;
+    try { raw = localStorage.getItem(STORE_KEY); } catch (e) {}
+    var res = Core.decodeSave(raw);
+    saveBroken = !res.ok && res.reason === "tamper";
+    return res.data;
+  }
+  function persist() {
+    try { localStorage.setItem(STORE_KEY, Core.encodeSave(save)); } catch (e) {}
+  }
+
+  /* ================= 布局 ================= */
+  function layout() {
+    var rect = cv.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var scale = rect.width / Core.WORLD_W;
+    var vh = rect.height / scale;
+    var gy = vh - Core.GROUND_MARGIN;
+
+    cv.width = Math.max(1, Math.round(rect.width * dpr));
+    cv.height = Math.max(1, Math.round(rect.height * dpr));
+    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
+
+    var delta = gy - view.groundY;
+    view.scale = scale;
+    view.w = Core.WORLD_W;
+    view.h = vh;
+    view.groundY = gy;
+
+    if (session && delta) {
+      session.groundY = gy;
+      session.playerY += delta;
+      for (var i = 0; i < session.obstacles.length; i++) session.obstacles[i].y += delta;
+    }
+    fx.stars = R.makeStars(90, Core.WORLD_W, vh);
+  }
+
+  /* ================= 界面 ================= */
+  function setScreen(id) {
+    for (var i = 0; i < screens.length; i++) {
+      $(screens[i]).classList.toggle("hidden", screens[i] !== id);
+    }
+  }
+  var toastTimer = 0;
+  function toast(msg) {
+    var el = $("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove("show"); }, 2400);
+  }
+
+  function bestOverall() {
+    var best = 0;
+    for (var k in save.best) {
+      if (Object.prototype.hasOwnProperty.call(save.best, k) && save.best[k] > best) best = save.best[k];
+    }
+    return best;
+  }
+  function clearedCount() {
+    var n = 0;
+    for (var k in save.stars) {
+      if (Object.prototype.hasOwnProperty.call(save.stars, k) && save.stars[k] > 0) n++;
+    }
+    return n;
+  }
+
+  function updateHome() {
+    $("homeBest").textContent = bestOverall();
+    $("homeCleared").textContent = clearedCount();
+    $("btnMusic").textContent = save.music ? "♪ 音 乐 开" : "♪ 音 乐 关";
+    $("btnStart").textContent = save.unlocked > 1
+      ? "继 续 · 第 " + save.unlocked + " 关"
+      : "开 始 闯 关";
+  }
+
+  function buildLevels() {
+    var wrap = $("lvGrid");
+    wrap.innerHTML = "";
+    Core.LEVELS.forEach(function (lv) {
+      var n = lv.n;
+      var stars = save.stars[n] || 0;
+      var locked = n > save.unlocked;
+      var el = document.createElement("button");
+      el.className = "lv" + (locked ? " locked" : "") + (n === save.unlocked ? " open" : "");
+      var st = "";
+      for (var i = 0; i < 3; i++) st += '<span class="' + (i < stars ? "" : "off") + '">★</span>';
+      var third = locked
+        ? '<span class="lv-lock">未 解 锁</span>'
+        : '<span class="lv-stars">' + st + "</span>";
+      el.innerHTML =
+        '<span class="lv-num">' + ("0" + n).slice(-2) + "</span>" +
+        '<span class="lv-name">' + lv.name + "</span>" +
+        third;
+      el.addEventListener("click", function () {
+        if (locked) { toast("先通过第 " + (n - 1) + " 关"); return; }
+        startLevel(n - 1);
+      });
+      wrap.appendChild(el);
+    });
+    $("levelsFoot").textContent = "已通关 " + clearedCount() + " / " + Core.LEVELS.length;
+  }
+
+  /* ================= 音频 ================= */
+  function initAudio() {
+    if (audioReady) return;
+    audioReady = true;
+    try {
+      sound.bgm = new Audio("assets/bgm.wav");
+      sound.bgm.loop = true;
+      sound.bgm.volume = 0.34;
+      ["jump", "hit", "perfect", "win", "lose"].forEach(function (k) {
+        var a = new Audio("assets/" + k + ".wav");
+        a.preload = "auto";
+        a.volume = 0.55;
+        sound[k] = a;
+      });
+    } catch (e) {}
+  }
+  function startMusic() {
+    if (!save.music) return;
+    initAudio();
+    if (sound.bgm && sound.bgm.paused) {
+      var p = sound.bgm.play();
+      if (p && p.catch) p.catch(function () {});
+    }
+  }
+  function stopMusic() {
+    if (sound.bgm && !sound.bgm.paused) sound.bgm.pause();
+  }
+  function sfx(name) {
+    if (!save.music) return;
+    initAudio();
+    var a = sound[name];
+    if (!a) return;
+    try {
+      var c = a.cloneNode();
+      c.volume = name === "win" ? 0.5 : 0.45;
+      var p = c.play();
+      if (p && p.catch) p.catch(function () {});
+    } catch (e) {}
+  }
+  function buzz(ms) {
+    if (navigator.vibrate) { try { navigator.vibrate(ms); } catch (e) {} }
+  }
+
+  /* ================= 粒子 / 特效 ================= */
+  function spawnParticles(n, x, y, colors, power) {
+    for (var i = 0; i < n; i++) {
+      var ang = Math.random() * Math.PI * 2;
+      var sp = (0.3 + Math.random()) * (power || 120);
+      fx.particles.push({
+        x: x, y: y,
+        vx: Math.cos(ang) * sp,
+        vy: Math.sin(ang) * sp - 40,
+        life: 0.5 + Math.random() * 0.4,
+        max: 0.9,
+        size: 1.4 + Math.random() * 2.2,
+        color: colors[(Math.random() * colors.length) | 0],
+        gravity: 420
+      });
+    }
+  }
+  function popup(text, color, size) {
+    fx.popups.push({
+      x: 64, y: session ? session.playerY - 26 : 400,
+      text: text, color: color, size: size || 12,
+      life: 0.9, max: 0.9
+    });
+  }
+
+  function onEvent(ev) {
+    switch (ev.type) {
+      case "jump":
+        spawnParticles(6, ev.x, ev.y + 12, ["#22e0ff", "#b9f6ff", "#7b61ff"], 110);
+        sfx("jump"); buzz(6);
+        break;
+      case "land":
+        spawnParticles(4, ev.x, ev.y + 12, ["#22e0ff", "#5b8cff"], 60);
+        break;
+      case "hit":
+        fx.shake = 1;
+        fx.flash = 1;
+        spawnParticles(22, ev.x, ev.y, ["#ff2d6f", "#ff9ab6", "#ffd166"], 220);
+        sfx("hit"); buzz(40);
+        break;
+      case "perfect":
+        popup("完美 +3", "#ffd166", 12);
+        spawnParticles(10, ev.x, ev.y, ["#ffd166", "#fff3c4"], 150);
+        sfx("perfect");
+        break;
+      case "win":
+        spawnParticles(30, 187, view.groundY - 120, ["#22e0ff", "#7b61ff", "#ffd166"], 260);
+        break;
+    }
+  }
+
+  function updateFx(dt) {
+    var i, p;
+    if (fx.shake > 0) fx.shake = Math.max(0, fx.shake - dt * 2.6);
+    if (fx.flash > 0) fx.flash = Math.max(0, fx.flash - dt * 2.4);
+
+    for (i = fx.particles.length - 1; i >= 0; i--) {
+      p = fx.particles[i];
+      p.life -= dt;
+      if (p.life <= 0) { fx.particles.splice(i, 1); continue; }
+      p.vy += p.gravity * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    }
+    for (i = fx.popups.length - 1; i >= 0; i--) {
+      fx.popups[i].life -= dt;
+      if (fx.popups[i].life <= 0) fx.popups.splice(i, 1);
+    }
+    for (i = fx.trail.length - 1; i >= 0; i--) {
+      fx.trail[i].life -= dt;
+      if (fx.trail[i].life <= 0) fx.trail.splice(i, 1);
+    }
+    if (mode === "playing" && session) {
+      fx.trail.push({ x: 64, y: session.playerY + 1, life: 0.34, max: 0.34, r: 10 });
+      if (fx.trail.length > 40) fx.trail.shift();
+    }
+  }
+
+  /* ================= 游戏流程 ================= */
+  function startLevel(idx) {
+    var guard = Core.guardPlayTime(save, Date.now());
+    if (!guard.allowed) { toast(guard.reason); return; }
+
+    currentLevel = Core.clamp(idx, 0, Core.LEVELS.length - 1);
+    var seed = ((Date.now() ^ Math.imul(currentLevel + 1, 2654435761)) >>> 0) || 1;
+    session = Core.createSession(currentLevel, seed, view.groundY);
+
+    acc = 0;
+    levelStartAt = Date.now();
+    fx.particles.length = 0;
+    fx.popups.length = 0;
+    fx.trail.length = 0;
+    fx.shake = 0;
+    fx.flash = 0;
+    hudCache = { hearts: -1, meters: -1, lv: -1 };
+
+    mode = "playing";
+    setScreen(null);
+    $("hud").classList.remove("hidden");
+    updateHud(true);
+    startMusic();
+
+    var hint = document.createElement("div");
+    hint.className = "hint";
+    hint.textContent = session.level.n === 1 ? "点 击 屏 幕 跳 跃" : "节 奏 起 来";
+    $("app").appendChild(hint);
+    setTimeout(function () { if (hint.parentNode) hint.parentNode.removeChild(hint); }, 2500);
+  }
+
+  function updateHud(force) {
+    if (!session) return;
+    var meters = Math.floor(session.worldX / Core.METER);
+    if (force || hudCache.hearts !== session.hearts) {
+      hudCache.hearts = session.hearts;
+      var h = "";
+      for (var i = 0; i < 3; i++) h += '<span class="' + (i < session.hearts ? "on" : "off") + '">♥</span>';
+      $("hudHearts").innerHTML = h;
+    }
+    if (force || hudCache.lv !== session.level.n) {
+      hudCache.lv = session.level.n;
+      $("hudLv").textContent = ("0" + session.level.n).slice(-2);
+    }
+    if (force || hudCache.meters !== meters) {
+      hudCache.meters = meters;
+      var target = session.level.target;
+      $("meterFill").style.width = Math.min(100, (meters / target) * 100) + "%";
+      $("hudMeters").textContent = meters + " / " + target + " 米";
+    }
+  }
+
+  function finish() {
+    if (mode !== "playing") return;
+    mode = "result";
+    $("hud").classList.add("hidden");
+
+    var elapsed = Math.max(0, Date.now() - levelStartAt);
+    save.playMs = (save.playMs || 0) + elapsed;
+
+    var rec = Core.makeRecord(session);
+    lastVerify = Core.verifyRecord(rec);
+
+    var win = !!session.win;
+    var stars = 0;
+    var lvKey = session.level.n;
+
+    if (win && lastVerify.ok) {
+      stars = session.hearts === 3 ? 3 : (session.hearts === 2 ? 2 : 1);
+      if (!save.stars[lvKey] || stars > save.stars[lvKey]) save.stars[lvKey] = stars;
+      var meters = Math.floor(session.worldX / Core.METER);
+      if (!save.best[lvKey] || meters > save.best[lvKey]) save.best[lvKey] = meters;
+      save.unlocked = Math.min(Core.LEVELS.length, Math.max(save.unlocked, lvKey + 1));
+      save.plays = (save.plays || 0) + 1;
+      if (session.bestCombo > (save.comboBest || 0)) save.comboBest = session.bestCombo;
+    } else if (win && !lastVerify.ok) {
+      toast("本局校验未通过，成绩未保存");
+    }
+
+    persist();
+    showResult(stars);
+  }
+
+  function showResult(stars) {
+    var win = !!session.win;
+    $("resEyebrow").textContent = win ? "LEVEL CLEAR" : "LEVEL FAILED";
+    $("resTitle").textContent = win ? "通 关" : "差 一 点";
+    $("resTitle").className = "result-title " + (win ? "win" : "lose");
+
+    var s = "";
+    for (var i = 0; i < 3; i++) s += '<span class="' + (i < stars ? "" : "off") + '">★</span>';
+    $("resStars").innerHTML = s;
+
+    $("resMeters").textContent = Math.floor(session.worldX / Core.METER);
+    $("resPerfect").textContent = session.perfect;
+    $("resBest").textContent = save.best[session.level.n] || 0;
+
+    var next = $("btnNext");
+    if (win && currentLevel < Core.LEVELS.length - 1) {
+      next.textContent = "下 一 关";
+    } else if (win) {
+      next.textContent = "全 部 通 关";
+    } else {
+      next.textContent = "再 来 一 次";
+    }
+
+    setScreen("scrResult");
+    if (win) sfx("win"); else sfx("lose");
+  }
+
+  function pause() {
+    if (mode !== "playing") return;
+    mode = "paused";
+    setScreen("scrPause");
+  }
+  function resume() {
+    if (mode !== "paused") return;
+    mode = "playing";
+    setScreen(null);
+    lastTs = performance.now();
+    acc = 0;
+  }
+  function quitToHome() {
+    session = null;
+    mode = "home";
+    $("hud").classList.add("hidden");
+    setScreen("scrHome");
+    updateHome();
+  }
+
+  /* ================= 主循环 ================= */
+  function loop(ts) {
+    requestAnimationFrame(loop);
+    if (!lastTs) lastTs = ts;
+    var dt = (ts - lastTs) / 1000;
+    lastTs = ts;
+    if (!isFinite(dt) || dt < 0) dt = 0;
+    dt = Math.min(dt, 0.05);
+    fx.t += dt;
+
+    if (mode === "playing" && session) {
+      // 演示模式：自动躲障碍（?screen=play&bot=1），正常游戏不会触发
+      if (demoBot) {
+        var near = Infinity;
+        for (var bi = 0; bi < session.obstacles.length; bi++) {
+          var bd = session.obstacles[bi].x - Core.PLAYER_X;
+          if (bd > 0 && bd < near) near = bd;
+        }
+        if (session.onGround && near < 95) Core.press(session);
+      }
+      acc += dt;
+      var guard = 0;
+      while (acc >= Core.DT && guard++ < 8) {
+        var evs = Core.step(session);
+        for (var i = 0; i < evs.length; i++) onEvent(evs[i]);
+        acc -= Core.DT;
+        if (session.over) break;
+      }
+      updateHud(false);
+      updateFx(dt);
+      R.scene(ctx, session, fx, view);
+      if (session.over) finish();
+      return;
+    }
+
+    if (mode === "demo" && session) {
+      updateFx(dt);
+      R.scene(ctx, session, fx, view);
+      return;
+    }
+
+    updateFx(dt);
+    if (session && (mode === "paused" || mode === "result")) {
+      R.scene(ctx, session, fx, view);
+    } else {
+      R.backdrop(ctx, fx, view);
+    }
+  }
+
+  /* ================= 自检 ================= */
+  function runScripted(levelIndex, seed, stepsToPress) {
+    var s = Core.createSession(levelIndex, seed, 540);
+    var idx = 0;
+    while (!s.over && s.steps < 900) {
+      if (idx < stepsToPress.length && s.steps === stepsToPress[idx]) {
+        Core.press(s); idx++;
+      }
+      Core.step(s);
+    }
+    return s;
+  }
+
+  function selfTest() {
+    var out = [];
+    var pass = 0, total = 0;
+    function check(name, ok, detail) {
+      total++;
+      if (ok) pass++;
+      out.push((ok ? "✓ " : "✗ ") + name + (detail ? "  " + detail : ""));
+    }
+
+    // 1. 确定性
+    var a = runScripted(3, 20261210, [40, 120, 200, 280, 360]);
+    var b = runScripted(3, 20261210, [40, 120, 200, 280, 360]);
+    check("确定性模拟（同种子同输入）", Math.abs(a.worldX - b.worldX) < 1e-9,
+      "Δ=" + Math.abs(a.worldX - b.worldX).toFixed(6));
+
+    // 2. 种子敏感
+    var c = runScripted(3, 777, [40, 120, 200, 280, 360]);
+    check("不同种子生成不同关卡", Math.abs(a.worldX - c.worldX) > 0.001);
+
+    // 3. 回放校验：真实记录
+    var rec = Core.makeRecord(a);
+    var v1 = Core.verifyRecord(rec);
+    check("合法记录回放通过", v1.ok);
+
+    // 4. 回放校验：改分数
+    var cheat = Core.makeRecord(a);
+    cheat.score += 99;
+    var v2 = Core.verifyRecord(cheat);
+    check("篡改分数被拦截", !v2.ok, v2.reason);
+
+    // 5. 回放校验：删输入
+    var cheat2 = Core.makeRecord(a);
+    cheat2.inputs.pop();
+    var v3 = Core.verifyRecord(cheat2);
+    check("删除输入被拦截", !v3.ok, v3.reason);
+
+    // 6. 存档签名
+    var enc = Core.encodeSave(Core.defaultSave());
+    var dec = Core.decodeSave(enc);
+    check("存档签名可验", dec.ok);
+
+    var obj = JSON.parse(enc);
+    obj.unlocked = 12;
+    var dec2 = Core.decodeSave(JSON.stringify(obj));
+    check("改存档被拦截", !dec2.ok, dec2.reason);
+
+    $("selftestOut").innerHTML = out.map(function (line) {
+      return '<span class="' + (line.charAt(0) === "✓" ? "ok" : "bad") + '">' + line + "</span>";
+    }).join("\n") + "\n\n" + pass + " / " + total + " 项通过";
+    toast(pass === total ? "自检通过 " + pass + "/" + total : "自检有异常 " + pass + "/" + total);
+  }
+
+  /* ================= 事件绑定 ================= */
+  function bind() {
+    cv.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      if (mode === "playing" && session) Core.press(session);
+    });
+
+    window.addEventListener("keydown", function (e) {
+      if (e.code === "Space" || e.code === "ArrowUp") {
+        e.preventDefault();
+        if (mode === "playing" && session) Core.press(session);
+      }
+      if (e.code === "Escape") {
+        if (mode === "playing") pause();
+        else if (mode === "paused") resume();
+      }
+    });
+
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden && mode === "playing") pause();
+    });
+
+    $("btnStart").addEventListener("click", function () {
+      initAudio();
+      startMusic();
+      startLevel(Math.min(save.unlocked - 1, Core.LEVELS.length - 1));
+    });
+    $("btnLevels").addEventListener("click", function () {
+      buildLevels();
+      setScreen("scrLevels");
+    });
+    $("btnLevelsBack").addEventListener("click", function () {
+      setScreen("scrHome");
+      updateHome();
+    });
+    $("btnMusic").addEventListener("click", function () {
+      save.music = !save.music;
+      persist();
+      if (save.music) startMusic(); else stopMusic();
+      $("btnMusic").textContent = save.music ? "♪ 音 乐 开" : "♪ 音 乐 关";
+      toast(save.music ? "背景音乐已开启" : "背景音乐已关闭");
+    });
+    $("btnGuard").addEventListener("click", function () {
+      $("selftestOut").innerHTML = "";
+      setScreen("scrGuard");
+    });
+    $("btnGuardBack").addEventListener("click", function () {
+      setScreen("scrHome");
+      updateHome();
+    });
+    $("btnSelftest").addEventListener("click", selfTest);
+
+    $("btnPause").addEventListener("click", pause);
+    $("btnResume").addEventListener("click", resume);
+    $("btnRestart").addEventListener("click", function () { startLevel(currentLevel); });
+    $("btnQuit").addEventListener("click", quitToHome);
+
+    $("btnNext").addEventListener("click", function () {
+      if (session && session.win && currentLevel < Core.LEVELS.length - 1) {
+        startLevel(currentLevel + 1);
+      } else if (session && session.win) {
+        quitToHome();
+      } else {
+        startLevel(currentLevel);
+      }
+    });
+    $("btnResultLevels").addEventListener("click", function () {
+      buildLevels();
+      setScreen("scrLevels");
+    });
+    $("btnResultHome").addEventListener("click", quitToHome);
+
+    window.addEventListener("resize", layout);
+    window.addEventListener("orientationchange", function () { setTimeout(layout, 120); });
+    window.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  }
+
+  /* ================= 调试直达（截图 / 演示用） =================
+     ?screen=levels | guard | pause | play | result   &level=3 &bot=1
+  */
+  function demoRoute() {
+    var q = {};
+    if (location.search) {
+      location.search.replace(/^\?/, "").split("&").forEach(function (kv) {
+        if (!kv) return;
+        var parts = kv.split("=");
+        q[decodeURIComponent(parts[0])] = decodeURIComponent(parts[1] || "");
+      });
+    }
+    if (!q.screen) return;
+    document.documentElement.classList.add("noanim");
+    var idx = Core.clamp((parseInt(q.level, 10) || 3) - 1, 0, Core.LEVELS.length - 1);
+
+    if (q.screen === "levels") { buildLevels(); setScreen("scrLevels"); return; }
+    if (q.screen === "guard") { setScreen("scrGuard"); return; }
+    if (q.screen === "pause") { startLevel(idx); pause(); return; }
+    if (q.screen === "result") {
+      var s = Core.createSession(idx, 909090, view.groundY);
+      var guardN = 0;
+      while (!s.over && guardN++ < 20000) {
+        var near = Infinity;
+        for (var oi = 0; oi < s.obstacles.length; oi++) {
+          var dd = s.obstacles[oi].x - Core.PLAYER_X;
+          if (dd > 0 && dd < near) near = dd;
+        }
+        if (s.onGround && near < 95) Core.press(s);
+        Core.step(s);
+      }
+      session = s;
+      currentLevel = idx;
+      levelStartAt = Date.now();
+      mode = "playing";
+      finish();
+      return;
+    }
+    if (q.screen === "play") {
+      demoBot = q.bot === "1";
+      startLevel(idx);
+      if (q.freeze === "1") {
+        // 预演一段，停在小球跃过障碍的瞬间，方便截图/演示
+        var ss = session;
+        var guardF = 0;
+        while (!ss.over && guardF++ < 3000) {
+          var nearF = Infinity;
+          for (var oi = 0; oi < ss.obstacles.length; oi++) {
+            var ddf = ss.obstacles[oi].x - Core.PLAYER_X;
+            if (ddf > 0 && ddf < nearF) nearF = ddf;
+          }
+          if (ss.onGround && nearF < 95) Core.press(ss);
+          Core.step(ss);
+          var hgt = (ss.groundY - Core.PLAYER_R) - ss.playerY;
+          if (hgt > 45 && ss.vy < 60) break;
+        }
+        mode = "demo";
+        demoBot = false;
+        var hints = document.querySelectorAll(".hint");
+        for (var hi = 0; hi < hints.length; hi++) {
+          if (hints[hi].parentNode) hints[hi].parentNode.removeChild(hints[hi]);
+        }
+        fx.trail.length = 0;
+        for (var ti = 0; ti < 9; ti++) {
+          fx.trail.push({
+            x: 64 - ti * 0.5,
+            y: ss.playerY + 3 + ti * 2.6,
+            life: 0.30 - ti * 0.028,
+            max: 0.34,
+            r: 9
+          });
+        }
+        var pc = ["#22e0ff", "#b9f6ff", "#7b61ff"];
+        for (var pi = 0; pi < 12; pi++) {
+          fx.particles.push({
+            x: 64 + (Math.random() - 0.5) * 18,
+            y: ss.playerY + 15,
+            vx: (Math.random() - 0.5) * 90,
+            vy: -20 - Math.random() * 80,
+            life: 0.35 + Math.random() * 0.3,
+            max: 0.65,
+            size: 1.4 + Math.random() * 2,
+            color: pc[pi % 3],
+            gravity: 240
+          });
+        }
+        updateHud(true);
+      }
+      return;
+    }
+  }
+
+  /* ================= 启动 ================= */
+  function boot() {
+    save = loadSave();
+    layout();
+    updateHome();
+    bind();
+    setScreen("scrHome");
+    demoRoute();
+    requestAnimationFrame(loop);
+
+    if (saveBroken) {
+      setTimeout(function () { toast("检测到存档被修改，已重置为安全进度"); }, 700);
+    }
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>
