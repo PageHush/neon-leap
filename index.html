@@ -58,21 +58,71 @@
   }
   .btn-ghost:active{background:rgba(255,255,255,.1)}
   .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-  .row3{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+  .row3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
   .btn-mini{
     height:38px;border-radius:999px;cursor:pointer;
     border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.03);
-    color:#8ba7b5;font-size:11.5px;letter-spacing:.1em;
+    color:#8ba7b5;font-size:11px;letter-spacing:.08em;
     display:flex;align-items:center;justify-content:center;gap:6px;
   }
   .btn-mini .dot{width:6px;height:6px;border-radius:50%;background:#31d07a;box-shadow:0 0 8px #31d07a}
   .hud-crystals{font-size:12px;color:#ffd166;margin-left:8px;letter-spacing:.02em;text-shadow:0 0 10px rgba(255,209,102,.6)}
+  .hud-crystals b{color:#ffe9a8;font-weight:700}
   .hud-shield{
     margin-left:6px;font-size:9px;color:#04121a;background:#22e0ff;
     border-radius:50%;width:16px;height:16px;line-height:16px;text-align:center;
     display:inline-block;vertical-align:middle;font-weight:700;
   }
   .hud-shield.off{display:none}
+  .music-fab{
+    position:absolute;top:calc(16px + env(safe-area-inset-top));right:18px;z-index:5;
+    width:38px;height:38px;border-radius:50%;cursor:pointer;
+    border:1px solid rgba(255,255,255,.14);background:rgba(8,12,24,.5);
+    color:#cfe9f2;font-size:16px;line-height:1;
+  }
+  .music-fab.off{opacity:.4;text-decoration:line-through}
+
+  /* ============ 收藏（皮肤 / 成就） ============ */
+  .tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+  .tab2{
+    height:38px;border-radius:999px;cursor:pointer;
+    border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.03);
+    color:#8ba7b5;font-size:12px;letter-spacing:.12em;
+  }
+  .tab2.active{background:rgba(34,224,255,.14);border-color:rgba(34,224,255,.45);color:#dff8ff}
+  .collect-body{flex:1;overflow-y:auto;padding:2px 2px 10px}
+  .skin-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .skin-card{
+    border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);
+    border-radius:16px;padding:14px 10px 12px;cursor:pointer;
+    display:flex;flex-direction:column;align-items:center;gap:7px;
+    transition:border-color .18s, transform .12s;
+  }
+  .skin-card:active{transform:scale(.97)}
+  .skin-card.on{border-color:rgba(34,224,255,.55);box-shadow:0 0 0 1px rgba(34,224,255,.18)}
+  .skin-card.locked{opacity:.5;cursor:not-allowed}
+  .skin-orb{width:46px;height:46px;border-radius:50%;position:relative}
+  .skin-orb::after{
+    content:"";position:absolute;inset:-6px;border-radius:50%;
+    border:1px solid rgba(255,255,255,.12);
+  }
+  .skin-name{font-size:13px;color:#eaffff;letter-spacing:.06em}
+  .skin-desc{font-size:9.5px;color:#7e97a5;text-align:center;line-height:1.5;min-height:28px}
+  .skin-state{font-size:10px;color:#22e0ff;letter-spacing:.1em}
+  .skin-card.locked .skin-state{color:#7e97a5}
+  .ach{display:flex;gap:12px;align-items:center;padding:12px 4px;border-bottom:1px solid rgba(255,255,255,.06)}
+  .ach .badge{
+    flex:0 0 auto;width:34px;height:34px;border-radius:10px;
+    display:flex;align-items:center;justify-content:center;
+    background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);
+    font-size:15px;color:#5e7482;
+  }
+  .ach.done .badge{background:rgba(255,209,102,.15);border-color:rgba(255,209,102,.4);color:#ffd166}
+  .a-main{flex:1;min-width:0}
+  .a-name{font-size:12.5px;color:#dff8ff}
+  .ach.done .a-name{color:#ffd166}
+  .a-desc{font-size:10px;color:#7e97a5;margin-top:2px}
+  .a-prog{font-size:10px;color:#5e7482;margin-top:2px}
 
   /* ============ 首页 ============ */
   #scrHome{justify-content:space-between;background:linear-gradient(180deg,rgba(4,6,13,.15) 0%,rgba(4,6,13,.10) 30%,rgba(4,6,13,.38) 55%,rgba(4,6,13,.94) 73%,#04060d 80%)}
@@ -218,20 +268,22 @@
 
   <!-- ================= 首页 ================= -->
   <div class="screen" id="scrHome">
+    <button class="music-fab" id="btnMusic" aria-label="音乐开关">♪</button>
     <div class="home-top">
       <p class="eyebrow">NEON LEAP · 一指闯关</p>
       <h1 class="title">霓虹<br>跃迁</h1>
       <p class="tagline">点一下小跳，按住大跳。<br>穿过十二道霓虹关，吃晶体攒护盾。</p>
     </div>
     <div class="home-bottom">
-      <div class="best-line">最佳 <b id="homeBest">0</b> 米 · 已通关 <b id="homeCleared">0</b>/12 · 无尽 <b id="homeEndless">0</b> 米</div>
+      <div class="best-line">最佳 <b id="homeBest">0</b> 米 · 通关 <b id="homeCleared">0</b>/12 · 无尽 <b id="homeEndless">0</b> 米</div>
       <button class="btn-primary" id="btnStart">开 始 闯 关</button>
       <div class="row2">
         <button class="btn-ghost" id="btnEndless">无 尽 模 式</button>
-        <button class="btn-ghost" id="btnLevels">关 卡 选 择</button>
+        <button class="btn-ghost" id="btnDaily">每 日 挑 战</button>
       </div>
       <div class="row3">
-        <button class="btn-mini" id="btnMusic">♪ 音 乐 开</button>
+        <button class="btn-mini" id="btnLevels">关 卡</button>
+        <button class="btn-mini" id="btnCollect">收 藏</button>
         <button class="btn-mini" id="btnGuard"><span class="dot"></span>防护网</button>
       </div>
     </div>
@@ -248,6 +300,22 @@
     </div>
     <div class="grid" id="lvGrid"></div>
     <div class="levels-foot" id="levelsFoot">已通关 0 / 12</div>
+  </div>
+
+  <!-- ================= 收藏（皮肤 / 成就） ================= -->
+  <div class="screen hidden" id="scrCollect">
+    <div class="levels-head">
+      <div>
+        <p class="eyebrow">COLLECTION</p>
+        <h2 class="sc-title">收 藏</h2>
+      </div>
+      <button class="back" id="btnCollectBack" aria-label="返回">✕</button>
+    </div>
+    <div class="tabs">
+      <button class="tab2 active" id="tabSkins" data-tab="skins">皮 肤</button>
+      <button class="tab2" id="tabAch" data-tab="ach">成 就</button>
+    </div>
+    <div class="collect-body" id="collectBody"></div>
   </div>
 
   <!-- ================= 结算 ================= -->
@@ -330,7 +398,7 @@
   var ctx = cv.getContext("2d");
 
   var STORE_KEY = "neon-leap-save-v1";
-  var screens = ["scrHome", "scrLevels", "scrResult", "scrPause", "scrGuard"];
+  var screens = ["scrHome", "scrLevels", "scrResult", "scrPause", "scrGuard", "scrCollect"];
 
   var view = { w: 375, h: 667, groundY: 540, scale: 1 };
   var fx = { stars: [], particles: [], popups: [], trail: [], shake: 0, flash: 0, t: 0 };
@@ -347,6 +415,8 @@
   var lastVerify = null;
   var demoBot = false;
   var hudCache = { hearts: -1, meters: -1, lv: -1, crystals: -1, shield: null, endless: null };
+  var collectTab = "skins";
+  var currentSkin = null;
 
   var sound = { bgm: null, jump: null, hit: null, perfect: null, win: null, lose: null };
   var audioReady = false;
@@ -425,10 +495,40 @@
     $("homeBest").textContent = bestOverall();
     $("homeCleared").textContent = clearedCount();
     $("homeEndless").textContent = save.endlessBest || 0;
-    $("btnMusic").textContent = save.music ? "♪ 音 乐 开" : "♪ 音 乐 关";
+    $("btnMusic").classList.toggle("off", !save.music);
+    $("btnMusic").title = save.music ? "关闭音乐" : "开启音乐";
     $("btnStart").textContent = save.unlocked > 1
       ? "继 续 · 第 " + save.unlocked + " 关"
       : "开 始 闯 关";
+  }
+
+  function renderCollect() {
+    var body = $("collectBody");
+    if (!body) return;
+    if (collectTab === "ach") {
+      var list = Core.achievementsOf(save);
+      body.innerHTML = list.map(function (a) {
+        return '<div class="ach ' + (a.done ? "done" : "") + '">' +
+          '<div class="badge">' + (a.done ? "★" : "○") + "</div>" +
+          '<div class="a-main"><div class="a-name">' + a.name + "</div>" +
+          '<div class="a-desc">' + a.desc + "</div></div>" +
+          '<div class="a-prog">' + a.progress + "</div></div>";
+      }).join("");
+    } else {
+      body.innerHTML = '<div class="skin-grid">' + Core.SKINS.map(function (sk) {
+        var on = save.skin === sk.id;
+        var unlocked = Core.skinUnlocked(sk.id, save);
+        var bg = "radial-gradient(circle at 35% 30%, #ffffff, " + sk.c1 + " 35%, " + sk.c2 + " 75%, " + sk.c3 + ")";
+        return '<div class="skin-card ' + (on ? "on" : "") + (unlocked ? "" : " locked") + '" data-skin="' + sk.id + '">' +
+          '<div class="skin-orb" style="background:' + bg + ";box-shadow:0 0 18px " + sk.glow + '"></div>' +
+          '<div class="skin-name">' + sk.name + "</div>" +
+          '<div class="skin-desc">' + sk.desc + "</div>" +
+          '<div class="skin-state">' + (on ? "使用中" : (unlocked ? "点击使用" : "未解锁")) + "</div>" +
+        "</div>";
+      }).join("") + "</div>";
+    }
+    $("tabSkins").classList.toggle("active", collectTab === "skins");
+    $("tabAch").classList.toggle("active", collectTab === "ach");
   }
 
   function buildLevels() {
@@ -595,14 +695,34 @@
   }
 
   /* ================= 游戏流程 ================= */
-  function startLevel(idx, gm) {
+  function startLevel(idx, gm, day) {
     var guard = Core.guardPlayTime(save, Date.now());
     if (!guard.allowed) { toast(guard.reason); return; }
 
-    gameMode = gm === "endless" ? "endless" : "level";
+    gameMode = gm === "endless" ? "endless" : (gm === "daily" ? "daily" : "level");
     currentLevel = Core.clamp(idx, 0, Core.LEVELS.length - 1);
-    var seed = ((Date.now() ^ Math.imul(currentLevel + 1, 2654435761)) >>> 0) || 1;
-    session = Core.createSession(gameMode === "endless" ? 0 : currentLevel, seed, view.groundY, gameMode);
+
+    var seed;
+    var dayKey = "";
+    if (gameMode === "daily") {
+      dayKey = day || Core.dayKey(Date.now());
+      if (save.dailyDay !== dayKey) {
+        save.dailyDay = dayKey;
+        save.dailyBest = 0;
+        persist();
+      }
+      seed = Core.dailySeed(dayKey);
+    } else {
+      seed = ((Date.now() ^ Math.imul(currentLevel + 1, 2654435761)) >>> 0) || 1;
+    }
+
+    session = Core.createSession(
+      gameMode === "endless" ? 0 : currentLevel,
+      seed,
+      view.groundY,
+      gameMode,
+      dayKey
+    );
 
     acc = 0;
     levelStartAt = Date.now();
@@ -623,9 +743,14 @@
     hint.className = "hint";
     hint.textContent = gameMode === "endless"
       ? "无 尽 模 式 · 越 跑 越 快"
-      : (session.level.n === 1 ? "点 一 下 小 跳 · 按 住 大 跳" : "节 奏 起 来");
+      : (gameMode === "daily" ? "每 日 挑 战 · 今 天 的 地 图" : (session.level.n === 1 ? "点 一 下 小 跳 · 按 住 大 跳" : "节 奏 起 来"));
     $("app").appendChild(hint);
     setTimeout(function () { if (hint.parentNode) hint.parentNode.removeChild(hint); }, 2600);
+  }
+
+  function applySkin() {
+    currentSkin = Core.resolveSkin(save);
+    fx.skin = currentSkin;
   }
 
   function updateHud(force) {
@@ -638,9 +763,10 @@
       for (var i = 0; i < 3; i++) h += '<span class="' + (i < s.hearts ? "on" : "off") + '">♥</span>';
       $("hudHearts").innerHTML = h;
     }
-    if (force || hudCache.lv !== (s.endless ? -1 : s.level.n)) {
-      hudCache.lv = s.endless ? -1 : s.level.n;
-      $("hudLv").textContent = s.endless ? "∞" : ("0" + s.level.n).slice(-2);
+    var lvKey = s.endless ? "∞" : (s.daily ? "D" : ("0" + s.level.n).slice(-2));
+    if (force || hudCache.lv !== lvKey) {
+      hudCache.lv = lvKey;
+      $("hudLv").textContent = lvKey;
     }
     if (force || hudCache.crystals !== s.crystalCount) {
       hudCache.crystals = s.crystalCount;
@@ -680,8 +806,19 @@
     var stars = 0;
     var meters = Math.floor(session.worldX / Core.METER);
 
+    // 累计统计：晶体、完美（皮肤/成就用）
+    if (lastVerify.ok) {
+      save.totalCrystals = (save.totalCrystals || 0) + session.crystalCount;
+      save.totalPerfect = (save.totalPerfect || 0) + session.perfect;
+    }
+
     if (session.endless) {
       if (lastVerify.ok && meters > (save.endlessBest || 0)) save.endlessBest = meters;
+      if (!lastVerify.ok) toast("本局校验未通过，成绩未保存");
+      save.plays = (save.plays || 0) + 1;
+      if (session.bestCombo > (save.comboBest || 0)) save.comboBest = session.bestCombo;
+    } else if (session.daily) {
+      if (lastVerify.ok && meters > (save.dailyBest || 0)) save.dailyBest = meters;
       if (!lastVerify.ok) toast("本局校验未通过，成绩未保存");
       save.plays = (save.plays || 0) + 1;
       if (session.bestCombo > (save.comboBest || 0)) save.comboBest = session.bestCombo;
@@ -703,6 +840,7 @@
 
   function showResult(stars) {
     var endless = !!session.endless;
+    var daily = !!session.daily;
     var win = !!session.win;
     var meters = Math.floor(session.worldX / Core.METER);
 
@@ -717,6 +855,17 @@
       $("resBest").textContent = save.endlessBest || 0;
       $("resLabel3").textContent = "无尽最佳";
       $("btnNext").textContent = "再 来 一 次";
+    } else if (daily) {
+      $("resEyebrow").textContent = "DAILY RUN";
+      $("resTitle").textContent = "今 日 " + meters + " 米";
+      $("resTitle").className = "result-title " + (win ? "win" : "lose");
+      $("resStars").innerHTML = "";
+      $("resMeters").textContent = meters;
+      $("resPerfect").textContent = session.crystalCount;
+      $("resLabel2").textContent = "晶体";
+      $("resBest").textContent = save.dailyBest || 0;
+      $("resLabel3").textContent = "今日最佳";
+      $("btnNext").textContent = "再 挑 战 一 次";
     } else {
       $("resEyebrow").textContent = win ? "LEVEL CLEAR" : "LEVEL FAILED";
       $("resTitle").textContent = win ? "通 关" : "差 一 点";
@@ -747,7 +896,6 @@
     else if (win) sfx("win");
     else sfx("lose");
   }
-
   function pause() {
     if (mode !== "playing") return;
     mode = "paused";
@@ -928,6 +1076,33 @@
       startMusic();
       startLevel(0, "endless");
     });
+    $("btnDaily").addEventListener("click", function () {
+      initAudio();
+      startMusic();
+      startLevel(0, "daily");
+    });
+    $("btnCollect").addEventListener("click", function () {
+      collectTab = "skins";
+      renderCollect();
+      setScreen("scrCollect");
+    });
+    $("btnCollectBack").addEventListener("click", function () {
+      setScreen("scrHome");
+      updateHome();
+    });
+    $("tabSkins").addEventListener("click", function () { collectTab = "skins"; renderCollect(); });
+    $("tabAch").addEventListener("click", function () { collectTab = "ach"; renderCollect(); });
+    $("collectBody").addEventListener("click", function (e) {
+      var card = e.target.closest("[data-skin]");
+      if (!card) return;
+      var id = card.getAttribute("data-skin");
+      if (!Core.skinUnlocked(id, save)) { toast("还没解锁这个皮肤"); return; }
+      save.skin = id;
+      persist();
+      applySkin();
+      renderCollect();
+      toast("已换上「" + Core.resolveSkin(save).name + "」");
+    });
     $("btnLevels").addEventListener("click", function () {
       buildLevels();
       setScreen("scrLevels");
@@ -940,7 +1115,8 @@
       save.music = !save.music;
       persist();
       if (save.music) startMusic(); else stopMusic();
-      $("btnMusic").textContent = save.music ? "♪ 音 乐 开" : "♪ 音 乐 关";
+      this.classList.toggle("off", !save.music);
+      this.title = save.music ? "关闭音乐" : "开启音乐";
       toast(save.music ? "背景音乐已开启" : "背景音乐已关闭");
     });
     $("btnGuard").addEventListener("click", function () {
@@ -961,7 +1137,9 @@
     $("btnQuit").addEventListener("click", quitToHome);
 
     $("btnNext").addEventListener("click", function () {
-      if (session && session.endless) {
+      if (session && session.daily) {
+        startLevel(0, "daily");
+      } else if (session && session.endless) {
         startLevel(0, "endless");
       } else if (session && session.win && currentLevel < Core.LEVELS.length - 1) {
         startLevel(currentLevel + 1);
@@ -1004,9 +1182,9 @@
         tall = ob.h > 62;
       }
     }
-    if (s.onGround && near < 85) {
+    if (s.onGround && near < 70) {
       Core.press(s);
-      st.hold = 0.26;
+      st.hold = 0.27;
     }
   }
 
@@ -1024,6 +1202,12 @@
     var idx = Core.clamp((parseInt(q.level, 10) || 3) - 1, 0, Core.LEVELS.length - 1);
 
     if (q.screen === "levels") { buildLevels(); setScreen("scrLevels"); return; }
+    if (q.screen === "collect") {
+      collectTab = q.tab === "ach" ? "ach" : "skins";
+      renderCollect();
+      setScreen("scrCollect");
+      return;
+    }
     if (q.screen === "guard") { setScreen("scrGuard"); return; }
     if (q.screen === "pause") { startLevel(idx); pause(); return; }
     if (q.screen === "endless") { startLevel(0, "endless"); return; }
@@ -1099,6 +1283,7 @@
   /* ================= 启动 ================= */
   function boot() {
     save = loadSave();
+    applySkin();
     layout();
     updateHome();
     bind();

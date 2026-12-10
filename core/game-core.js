@@ -35,9 +35,28 @@
   var MAX_STEPS = 60 * 600;
   var SHIELD_EVERY = 10;     // 每收集 10 颗晶体获得护盾
 
-  var SAVE_SCHEMA = 2;
-  var SAVE_SALT = "neon-leap::save::v2::2026";
+  var SAVE_SCHEMA = 3;
+  var SAVE_SALT = "neon-leap::save::v3::2026";
   var LEVEL_COUNT = 12;
+
+  var DAILY_LEVEL = {
+    index: -2,
+    n: 0,
+    name: "每日挑战",
+    target: 120,
+    speed: 240,
+    gap: 1.15,
+    tier: 3
+  };
+
+  var SKINS = [
+    { id: "cyan",     name: "霓虹青",  desc: "默认皮肤", c1: "#b9f6ff", c2: "#22e0ff", c3: "#0b85a8", glow: "rgba(34,224,255,0.95)",  trail: "#22e0ff", ring: "rgba(34,224,255,0.35)" },
+    { id: "sunset",   name: "落日橙",  desc: "通关第 3 关解锁", c1: "#fff3c4", c2: "#ff9f43", c3: "#b03a00", glow: "rgba(255,159,67,0.95)",  trail: "#ff9f43", ring: "rgba(255,159,67,0.35)" },
+    { id: "mint",     name: "薄荷绿",  desc: "累计 100 颗晶体解锁", c1: "#e6fffa", c2: "#31d07a", c3: "#0b6b45", glow: "rgba(49,208,122,0.95)",  trail: "#31d07a", ring: "rgba(49,208,122,0.35)" },
+    { id: "violet",   name: "紫罗兰",  desc: "无尽模式 150 米解锁", c1: "#f0e6ff", c2: "#a06bff", c3: "#4b1d99", glow: "rgba(160,107,255,0.95)", trail: "#a06bff", ring: "rgba(160,107,255,0.35)" },
+    { id: "obsidian", name: "黑曜",    desc: "通关全部 12 关解锁", c1: "#c7d3df", c2: "#39424f", c3: "#05080f", glow: "rgba(154,167,181,0.85)", trail: "#9aa7b5", ring: "rgba(154,167,181,0.35)" },
+    { id: "stardust", name: "星尘",    desc: "12 关全部三星解锁", c1: "#ffffff", c2: "#ffd166", c3: "#a86b00", glow: "rgba(255,209,102,0.95)", trail: "#ffd166", ring: "rgba(255,209,102,0.4)" }
+  ];
 
   var LEVEL_NAMES = [
     "启程", "霓虹初现", "逆风", "光速边缘",
@@ -112,15 +131,18 @@
     return s.speed * base * (0.9 + s.rng() * 0.2);
   }
 
-  function createSession(levelIndex, seed, groundY, mode) {
+  function createSession(levelIndex, seed, groundY, mode, day) {
     var endless = mode === "endless";
+    var daily = mode === "daily";
     var g = typeof groundY === "number" ? groundY : 540;
-    var lv = endless ? ENDLESS_LEVEL : levelAt(levelIndex);
+    var lv = endless ? ENDLESS_LEVEL : (daily ? DAILY_LEVEL : levelAt(levelIndex));
 
     var s = {
-      mode: endless ? "endless" : "level",
+      mode: daily ? "daily" : (endless ? "endless" : "level"),
       endless: endless,
-      levelIndex: endless ? -1 : lv.index,
+      daily: daily,
+      day: typeof day === "string" ? day : "",
+      levelIndex: (endless || daily) ? -1 : lv.index,
       level: lv,
       seed: (seed >>> 0) || 1,
       groundY: g,
@@ -144,6 +166,7 @@
       bestCombo: 0,
       perfect: 0,
       crystalCount: 0,
+      crystalScore: 0,
       shield: false,
       score: 0,
       over: false,
@@ -242,6 +265,7 @@
           x: ob.x - 6 + i * 13,
           y: s.groundY - (72 + Math.sin((i / 4) * Math.PI) * 32),
           r: 6,
+          gold: i === 2 && s.rng() < 0.45,
           taken: false
         });
       }
@@ -281,7 +305,7 @@
     }
 
     s.worldX += s.speed * DT;
-    s.score = Math.floor(s.worldX / METER) + s.perfect * 3 + s.crystalCount * 2;
+    s.score = Math.floor(s.worldX / METER) + s.perfect * 3 + s.crystalScore;
 
     // 生成
     s.spawnAcc += s.speed * DT;
@@ -362,7 +386,8 @@
       if (ddx * ddx + ddy * ddy < (cr.r + PLAYER_R) * (cr.r + PLAYER_R)) {
         cr.taken = true;
         s.crystalCount += 1;
-        events.push({ type: "crystal", x: cr.x, y: cr.y });
+        s.crystalScore += cr.gold ? 5 : 2;
+        events.push({ type: "crystal", x: cr.x, y: cr.y, gold: !!cr.gold });
         if (s.crystalCount % SHIELD_EVERY === 0) {
           s.shield = true;
           events.push({ type: "shieldGet", x: PLAYER_X, y: s.playerY });
@@ -401,8 +426,9 @@
 
   function makeRecord(s) {
     return {
-      v: 2,
+      v: 3,
       mode: s.mode,
+      day: s.day || "",
       level: s.levelIndex,
       seed: s.seed,
       groundY: s.groundY,
@@ -420,7 +446,11 @@
 
   function verifyRecord(rec) {
     if (!rec || typeof rec !== "object") return { ok: false, reason: "记录格式错误" };
-    var mode = rec.mode === "endless" ? "endless" : "level";
+    var mode = rec.mode === "endless" ? "endless" : (rec.mode === "daily" ? "daily" : "level");
+    if (mode === "daily") {
+      if (typeof rec.day !== "string" || !rec.day) return { ok: false, reason: "每日记录缺少日期" };
+      if ((rec.seed >>> 0) !== dailySeed(rec.day)) return { ok: false, reason: "每日种子被篡改" };
+    }
     if (mode === "level" && !(rec.level >= 0 && rec.level < LEVELS.length)) {
       return { ok: false, reason: "关卡越界" };
     }
@@ -436,7 +466,7 @@
       if (i > 0 && it.step < rec.inputs[i - 1].step) return { ok: false, reason: "输入顺序异常" };
     }
 
-    var s = createSession(rec.level, rec.seed, rec.groundY, mode);
+    var s = createSession(rec.level, rec.seed, rec.groundY, mode, rec.day);
     var k = 0;
     var guard = 0;
     while (s.steps < rec.steps && !s.over && guard++ < MAX_STEPS) {
@@ -481,6 +511,11 @@
       stars: {},
       best: {},
       endlessBest: 0,
+      skin: "cyan",
+      totalCrystals: 0,
+      totalPerfect: 0,
+      dailyDay: "",
+      dailyBest: 0,
       music: true,
       playMs: 0,
       day: "",
@@ -497,6 +532,15 @@
     d.playMs = clamp(parseInt(o.playMs, 10) || 0, 0, 24 * 3600 * 1000);
     d.comboBest = clamp(parseInt(o.comboBest, 10) || 0, 0, 9999);
     d.endlessBest = clamp(parseInt(o.endlessBest, 10) || 0, 0, 1000000);
+    d.totalCrystals = clamp(parseInt(o.totalCrystals, 10) || 0, 0, 10000000);
+    d.totalPerfect = clamp(parseInt(o.totalPerfect, 10) || 0, 0, 10000000);
+    d.dailyBest = clamp(parseInt(o.dailyBest, 10) || 0, 0, 100000);
+    d.dailyDay = typeof o.dailyDay === "string" ? o.dailyDay.slice(0, 10) : "";
+    var skinId = typeof o.skin === "string" ? o.skin : "cyan";
+    d.skin = "cyan";
+    for (var si = 0; si < SKINS.length; si++) {
+      if (SKINS[si].id === skinId) d.skin = skinId;
+    }
     d.day = typeof o.day === "string" ? o.day.slice(0, 10) : "";
     d.music = o.music !== false;
 
@@ -536,6 +580,13 @@
       comboBest: d.comboBest
     };
     if (schema >= 2) body.endlessBest = d.endlessBest;
+    if (schema >= 3) {
+      body.skin = d.skin;
+      body.totalCrystals = d.totalCrystals;
+      body.totalPerfect = d.totalPerfect;
+      body.dailyDay = d.dailyDay;
+      body.dailyBest = d.dailyBest;
+    }
     return body;
   }
 
@@ -555,14 +606,16 @@
     } catch (e) {
       return { ok: false, reason: "parse", data: defaultSave() };
     }
-    if (!o || (o.schema !== 1 && o.schema !== SAVE_SCHEMA)) {
+    if (!o || (o.schema !== 1 && o.schema !== 2 && o.schema !== SAVE_SCHEMA)) {
       return { ok: false, reason: "schema", data: defaultSave() };
     }
     var schema = o.schema;
     var given = o.hash;
     var body = bodyOf(normalizeSave(o), schema);
-    // v1 存档用的是旧盐，保留迁移能力
-    var salt = schema === 1 ? "neon-leap::save::v1::2026" : SAVE_SALT;
+    // v1 / v2 存档用的是旧盐，保留迁移能力
+    var salt = schema === 1
+      ? "neon-leap::save::v1::2026"
+      : (schema === 2 ? "neon-leap::save::v2::2026" : SAVE_SALT);
     var expect = fnv1a(JSON.stringify(body) + "|" + salt);
     if (given !== expect) {
       return { ok: false, reason: "tamper", data: defaultSave() };
@@ -592,6 +645,79 @@
     return { allowed: true, remainingMs: left, reason: "" };
   }
 
+  /* ============================ 每日 / 皮肤 / 成就 ============================ */
+
+  function dailySeed(day) {
+    var h = parseInt(fnv1a("daily|" + String(day || "")), 16);
+    return (h >>> 0) || 1;
+  }
+
+  function totalStars(save) {
+    var n = 0;
+    var s = (save && save.stars) || {};
+    for (var k in s) {
+      if (Object.prototype.hasOwnProperty.call(s, k) && s[k] > 0) n += s[k];
+    }
+    return n;
+  }
+
+  function clearedCount(save) {
+    var n = 0;
+    var s = (save && save.stars) || {};
+    for (var k in s) {
+      if (Object.prototype.hasOwnProperty.call(s, k) && s[k] > 0) n++;
+    }
+    return n;
+  }
+
+  function allCleared(save) {
+    var s = (save && save.stars) || {};
+    for (var i = 1; i <= LEVELS.length; i++) {
+      if (!(s[i] > 0)) return false;
+    }
+    return true;
+  }
+
+  function skinUnlocked(id, save) {
+    switch (id) {
+      case "cyan": return true;
+      case "sunset": return (((save && save.stars) || {})[3] || 0) > 0;
+      case "mint": return (save.totalCrystals || 0) >= 100;
+      case "violet": return (save.endlessBest || 0) >= 150;
+      case "obsidian": return allCleared(save);
+      case "stardust": return totalStars(save) >= 36;
+      default: return false;
+    }
+  }
+
+  function resolveSkin(save) {
+    for (var i = 0; i < SKINS.length; i++) {
+      if (SKINS[i].id === save.skin && skinUnlocked(save.skin, save)) return SKINS[i];
+    }
+    return SKINS[0];
+  }
+
+  function achievementsOf(save) {
+    var stars = totalStars(save);
+    var s3 = (save && save.stars) || {};
+    var anyThree = false;
+    for (var k in s3) {
+      if (Object.prototype.hasOwnProperty.call(s3, k) && s3[k] === 3) anyThree = true;
+    }
+    var cleared = clearedCount(save);
+
+    return [
+      { id: "first", name: "初次跃迁", desc: "通关第 1 关", done: (s3[1] || 0) > 0, progress: (s3[1] || 0) > 0 ? "已完成" : "0/1" },
+      { id: "combo10", name: "节奏大师", desc: "单局连击 10 次", done: (save.comboBest || 0) >= 10, progress: Math.min(10, save.comboBest || 0) + "/10" },
+      { id: "perfect5", name: "完美主义", desc: "累计 5 次完美", done: (save.totalPerfect || 0) >= 5, progress: Math.min(5, save.totalPerfect || 0) + "/5" },
+      { id: "crystal100", name: "晶体猎人", desc: "累计收集 100 颗晶体", done: (save.totalCrystals || 0) >= 100, progress: Math.min(100, save.totalCrystals || 0) + "/100" },
+      { id: "nohit", name: "无伤通关", desc: "满血通过任意一关", done: anyThree, progress: anyThree ? "已完成" : "0/1" },
+      { id: "endless150", name: "长跑者", desc: "无尽模式跑到 150 米", done: (save.endlessBest || 0) >= 150, progress: Math.min(150, save.endlessBest || 0) + "/150" },
+      { id: "all12", name: "十二关全通", desc: "通关全部 12 关", done: allCleared(save), progress: cleared + "/12" },
+      { id: "star36", name: "三星收藏家", desc: "12 关全部拿到三星", done: stars >= 36, progress: stars + "/36" }
+    ];
+  }
+
   /* ============================ 导出 ============================ */
 
   return {
@@ -603,6 +729,8 @@
     LEVELS: LEVELS,
     LEVEL_NAMES: LEVEL_NAMES,
     ENDLESS_LEVEL: ENDLESS_LEVEL,
+    DAILY_LEVEL: DAILY_LEVEL,
+    SKINS: SKINS,
     METER: METER,
     SHIELD_EVERY: SHIELD_EVERY,
     DAILY_LIMIT_MS: DAILY_LIMIT_MS,
@@ -610,6 +738,12 @@
     fnv1a: fnv1a,
     clamp: clamp,
     levelAt: levelAt,
+    dailySeed: dailySeed,
+    totalStars: totalStars,
+    clearedCount: clearedCount,
+    skinUnlocked: skinUnlocked,
+    resolveSkin: resolveSkin,
+    achievementsOf: achievementsOf,
     createSession: createSession,
     press: press,
     release: release,

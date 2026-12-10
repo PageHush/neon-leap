@@ -23,6 +23,10 @@
   };
 
   var bgCache = null;
+  var DEFAULT_SKIN = {
+    c1: "#b9f6ff", c2: "#22e0ff", c3: "#0b85a8",
+    glow: "rgba(34,224,255,0.95)", trail: "#22e0ff", ring: "rgba(34,224,255,0.35)"
+  };
 
   function rr(ctx, x, y, w, h, r) {
     var rr2 = Math.min(r, w / 2, h / 2);
@@ -223,12 +227,12 @@
     ctx.restore();
   }
 
-  function trail(ctx, list) {
+  function trail(ctx, list, color) {
     for (var i = 0; i < list.length; i++) {
       var p = list[i];
       var a = (p.life / p.max) * 0.5;
       ctx.globalAlpha = a;
-      ctx.fillStyle = C.cyan;
+      ctx.fillStyle = color || C.cyan;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.r * (p.life / p.max), 0, Math.PI * 2);
       ctx.fill();
@@ -236,7 +240,8 @@
     ctx.globalAlpha = 1;
   }
 
-  function player(ctx, s, t) {
+  function player(ctx, s, t, skin) {
+    var sp = skin || DEFAULT_SKIN;
     var x = 64;
     var y = s.playerY;
 
@@ -244,14 +249,14 @@
 
     ctx.save();
     ctx.globalAlpha = blink;
-    ctx.shadowColor = "rgba(34,224,255,0.95)";
+    ctx.shadowColor = sp.glow;
     ctx.shadowBlur = 20;
 
     var core = ctx.createRadialGradient(x - 3, y - 4, 1, x, y, 15);
     core.addColorStop(0, "#ffffff");
-    core.addColorStop(0.35, "#b9f6ff");
-    core.addColorStop(0.75, C.cyan);
-    core.addColorStop(1, "#0b85a8");
+    core.addColorStop(0.35, sp.c1);
+    core.addColorStop(0.75, sp.c2);
+    core.addColorStop(1, sp.c3);
     ctx.fillStyle = core;
     ctx.beginPath();
     ctx.arc(x, y, 13, 0, Math.PI * 2);
@@ -312,28 +317,35 @@
     for (var i = 0; i < list.length; i++) {
       var c = list[i];
       if (c.taken) continue;
+      var gold = !!c.gold;
       var y = c.y + Math.sin(time * 4 + c.x * 0.05) * 2;
-      var size = 13;
+      var size = gold ? 17 : 13;
       ctx.save();
       ctx.translate(c.x, y);
       ctx.rotate(Math.PI / 4);
-      ctx.shadowColor = "rgba(255,209,102,0.9)";
-      ctx.shadowBlur = 12;
+      ctx.shadowColor = gold ? "rgba(255,209,102,0.95)" : "rgba(127,233,255,0.95)";
+      ctx.shadowBlur = gold ? 16 : 10;
       var g = ctx.createLinearGradient(-size / 2, -size / 2, size / 2, size / 2);
-      g.addColorStop(0, "#fff6d0");
-      g.addColorStop(0.55, "#ffd166");
-      g.addColorStop(1, "#ff9f43");
+      if (gold) {
+        g.addColorStop(0, "#fff6d0");
+        g.addColorStop(0.55, "#ffd166");
+        g.addColorStop(1, "#ff9f43");
+      } else {
+        g.addColorStop(0, "#eaffff");
+        g.addColorStop(0.55, "#7fe9ff");
+        g.addColorStop(1, "#22a6c9");
+      }
       ctx.fillStyle = g;
       ctx.fillRect(-size / 2, -size / 2, size, size);
       ctx.restore();
     }
   }
 
-  function shieldRing(ctx, x, y, t) {
+  function shieldRing(ctx, x, y, t, skin) {
     ctx.save();
-    ctx.strokeStyle = "rgba(34,224,255,0.9)";
+    ctx.strokeStyle = (skin && skin.c2) || "rgba(34,224,255,0.9)";
     ctx.lineWidth = 2;
-    ctx.shadowColor = "rgba(34,224,255,0.9)";
+    ctx.shadowColor = (skin && skin.glow) || "rgba(34,224,255,0.9)";
     ctx.shadowBlur = 14;
     ctx.beginPath();
     ctx.arc(x, y, 21 + Math.sin(t * 5) * 1.6, 0, Math.PI * 2);
